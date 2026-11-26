@@ -52,7 +52,10 @@ function saveDb() {
   }, 50);
 }
 const id = (p) => p + '_' + crypto.randomBytes(5).toString('hex');
-const today = () => new Date().toISOString().slice(0, 10);
+// Indian shops close their day in IST, whatever timezone the server runs in
+const IST_MS = 330 * 60000;
+const dayKey = (iso) => new Date(Date.parse(iso) + IST_MS).toISOString().slice(0, 10);
+const today = () => dayKey(new Date().toISOString());
 
 // balances are always computed from entries, so they can never drift
 function customerView(c) {
@@ -72,7 +75,7 @@ function customerView(c) {
 function stateView() {
   const customers = db.customers.map(customerView).sort((a, b) => b.balance - a.balance);
   const t = today();
-  const todays = db.entries.filter((e) => e.status !== 'deleted' && e.created_at.slice(0, 10) === t);
+  const todays = db.entries.filter((e) => e.status !== 'deleted' && dayKey(e.created_at) === t);
   const sum = (arr) => arr.reduce((s, e) => s + e.amount, 0);
   return {
     shop: db.shop,

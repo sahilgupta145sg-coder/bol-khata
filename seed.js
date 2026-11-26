@@ -48,9 +48,11 @@ function seedDemo(now) {
     [0, 10, 'c_rakesh', 'payment', 300, [], 'Sharma ji ne teen sau diye']
   ];
   const entries = rows.map((r, i) => {
-    const d = new Date(now - r[0] * 86400000);
-    if (r[0] > 0) d.setHours(r[1], (i * 7) % 60, 0, 0);
-    else d.setTime(Math.min(now - (rows.length - i) * 60000, now));
+    // demo times are evening shop hours in India (IST), whatever the server's timezone
+    const IST = 330 * 60000;
+    const ist = new Date(now + IST - r[0] * 86400000);
+    let d = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), r[1], (i * 7) % 60) - IST);
+    if (r[0] === 0 || d.getTime() > now) d = new Date(now - (rows.length - i) * 60000);
     return {
       id: 'e_seed' + String(i).padStart(2, '0'), client_id: null, customer_id: r[2], intent: r[3], amount: r[4],
       items: r[5].map(([q, u, n]) => ({ qty: Number(q), unit: u, name: n })), transcript: r[6], audio_id: null,
