@@ -9,6 +9,8 @@ Built for **India Runs on Voice** (Scaler × Wispr Flow) · Theme: **Livelihoods
 
 ---
 
+**Live demo:** https://bol-khata-olq8.onrender.com (open in Chrome; free hosting, so the first load after a quiet spell can take about a minute)
+
 ## Run it (one command, no keys)
 
 ```bash
