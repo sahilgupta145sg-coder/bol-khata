@@ -1,0 +1,138 @@
+// Run with: node --test
+const test = require('node:test');
+const assert = require('node:assert');
+const P = require('../public/parser.js');
+
+const customers = [
+  { id: 'c1', display_name: 'Rakesh Sharma', english_name: 'Rakesh Sharma', aliases: ['Bunty'] },
+  { id: 'c2', display_name: 'Mohan Sharma', english_name: 'Mohan Sharma', aliases: [] },
+  { id: 'c3', display_name: 'Pinky', english_name: 'Pinky', aliases: [] },
+  { id: 'c4', display_name: 'Abdul Bhai', english_name: 'Abdul', aliases: [] },
+  { id: 'c5', display_name: 'सुनीता देवी', english_name: 'Sunita Devi', aliases: [] },
+  { id: 'c6', display_name: 'Verma ji', english_name: 'Anil Verma', aliases: [] }
+];
+const parse = (t) => P.parse(t, { customers });
+
+test('Hindi number words become amounts', () => {
+  const cases = [
+    ['Pinky 340 udhaar', 340], ['Pinky dedh sau udhaar', 150], ['Pinky dhai sau udhaar', 250],
+    ['Pinky saadhe teen sau udhaar', 350], ['Pinky paune paanch sau udhaar', 475], ['Pinky sava do hazaar udhaar', 2250],
+    ['Pinky teen sau pachaas rupaye likho', 350], ['Pinky do hazaar paanch sau udhaar', 2500], ['Pinky ₹1,200 udhaar', 1200],
+    ['Pinky three hundred fifty credit', 350], ['पिंकी साढ़े तीन सौ उधार', 350], ['पिंकी 340 उधार', 340], ['Pinky ek hazaar udhaar', 1000]
+  ];
+  for (const [text, amount] of cases) assert.strictEqual(parse(text).amount, amount, text);
+});
+
+test('credit with items keeps the money amount, not the quantities', () => {
+  const r = parse('Rakesh Sharma ji, do kilo cheeni, ek tel, 340 udhaar mein likho');
+  assert.strictEqual(r.intent, 'credit');
+  assert.strictEqual(r.amount, 340);
+  assert.strictEqual(r.customer.id, 'c1');
+  assert.ok(r.items.some((i) => i.qty === 2 && i.unit === 'kilo' && i.name === 'cheeni'));
+  assert.ok(r.items.some((i) => i.qty === 1 && i.name === 'tel'));
+  assert.ok(r.confidence >= 0.85, 'confident: ' + r.confidence);
+});
+
+test('"likh do" is not the number 2', () => {
+  const r = parse('Pinky 120 udhaar likh do');
+  assert.strictEqual(r.amount, 120);
+  assert.strictEqual(r.customer.id, 'c3');
+});
+
+test('payments', () => {
+  const r = parse('Rakesh Sharma ji ne 200 diye');
+  assert.strictEqual(r.intent, 'payment');
+  assert.strictEqual(r.amount, 200);
+  assert.strictEqual(r.customer.id, 'c1');
+  assert.strictEqual(parse('Abdul bhai ne paanch sau jama kiye').intent, 'payment');
+  assert.strictEqual(parse('Abdul bhai ne paanch sau jama kiye').amount, 500);
+});
+
+test('nicknames, spellings and Devanagari names match', () => {
+  assert.strictEqual(parse('Bunty 50 udhaar').customer.id, 'c1');
+  assert.strictEqual(parse('Pinki 50 udhaar').customer.id, 'c3');
+  assert.strictEqual(parse('Sunita 50 udhaar').customer.id, 'c5');
+  assert.strictEqual(parse('सुनीता जी 50 उधार').customer.id, 'c5');
+  assert.strictEqual(parse('Verma ji 80 udhar').customer.id, 'c6');
+});
+
+test('two Sharmas -> ask which one', () => {
+  const r = parse('Sharma ji 340 udhaar');
+  assert.ok(r.flags.ambiguous);
+  assert.strictEqual(r.customer, null);
+  assert.deepStrictEqual(r.candidates.map((c) => c.id).sort(), ['c1', 'c2']);
+  assert.ok(r.confidence < 0.85);
+  assert.strictEqual(P.pickCandidate('Mohan', r.candidates).id, 'c2');
+  assert.strictEqual(P.pickCandidate('Rakesh wale', r.candidates).id, 'c1');
+});
+
+test('unknown name -> new customer, never auto-saved', () => {
+  const r = parse('Guddu 60 udhaar');
+  assert.ok(r.flags.newCustomer);
+  assert.strictEqual(r.newName, 'Guddu');
+  assert.ok(r.confidence < 0.85);
+});
+
+test('queries and commands', () => {
+  assert.strictEqual(parse('Rakesh Sharma ka kitna baaki hai').intent, 'balance_query');
+  assert.strictEqual(parse('Rakesh Sharma ka kitna baaki hai').customer.id, 'c1');
+  assert.strictEqual(parse('aaj kitna udhaar gaya').intent, 'today_total');
+  assert.strictEqual(parse('sabse zyada kiska baaki hai').intent, 'top_dues');
+  assert.strictEqual(parse('Pinky ko yaad dilao').intent, 'reminder');
+  assert.strictEqual(parse('Pinky ko yaad dilao').customer.id, 'c3');
+  assert.strictEqual(parse('pichla wala hatao').intent, 'undo');
+  assert.strictEqual(parse('aaj ka hisaab').intent, 'summary');
+  assert.strictEqual(parse('आज का हिसाब').intent, 'summary');
+});
+
+test('yes / no', () => {
+  for (const y of ['haan', 'haan ji', 'theek hai', 'sahi hai', 'ok', 'हाँ']) assert.ok(parse(y).isConfirm, y);
+  for (const n of ['nahi', 'galat', 'नहीं', 'cancel']) assert.ok(parse(n).isDeny, n);
+});
+
+test('corrections while a card is open', () => {
+  assert.strictEqual(P.parseCorrection('nahi, 430', customers).amount, 430);
+  assert.strictEqual(P.parseCorrection('nahi saadhe chaar sau', customers).amount, 450);
+  assert.strictEqual(P.parseCorrection('Sharma nahi Verma', customers).customer.id, 'c6');
+  assert.ok(P.parseCorrection('nahi', customers).cancel);
+});
+
+test('phone numbers spoken every way', () => {
+  const cases = [
+    'Pinky ka number 98765 43210 save karo',
+    'Pinky ka number nau aath saat chhe paanch chaar teen do ek shunya',
+    'Pinky ka number nine eight seven six five four three two one zero',
+    'Pinky ka number +91 98765 43210',
+    'Pinky ka number 098765 43210',
+    'Pinky ka number ninety eight seventy six five four three two one zero'
+  ];
+  for (const t of cases) {
+    const r = parse(t);
+    assert.strictEqual(r.intent, 'add_phone', t);
+    assert.strictEqual(r.phone, '9876543210', t);
+    assert.strictEqual(r.customer.id, 'c3', t);
+  }
+  assert.strictEqual(P.validatePhone(P.extractPhoneDigits('double nine eight triple seven 1234')).phone, '9987771234');
+  assert.strictEqual(P.validatePhone(P.extractPhoneDigits('nau nau aath do do 4 3 2 1 0')).phone, '9982243210');
+});
+
+test('phone validation explains what is wrong', () => {
+  assert.strictEqual(P.validatePhone('987654321').error, 'short');
+  assert.match(P.validatePhone('987654321').message, /9 ank/);
+  assert.strictEqual(P.validatePhone('5876543210').error, 'prefix');
+  assert.strictEqual(P.validatePhone('919876543210').phone, '9876543210');
+});
+
+test('fix just one half of a phone number', () => {
+  const r = P.parseHalfCorrection('pehla hissa 98756', '9876543210');
+  assert.strictEqual(r.phone, '9875643210');
+  const r2 = P.parseHalfCorrection('aakhri paanch 4 3 2 1 9', '9876543210');
+  assert.strictEqual(r2.phone, '9876543219');
+});
+
+test('noise / empty input is safe', () => {
+  assert.ok(parse('').flags.empty);
+  const r = parse('hmm haan woh');
+  assert.notStrictEqual(r.intent, 'credit');
+  assert.strictEqual(parse('Rakesh Sharma udhaar').flags.missingAmount, true);
+});

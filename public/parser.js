@@ -1,0 +1,516 @@
+/*
+ * Bol-Khata parser
+ * Turns a spoken kirana sentence (Hindi, Hinglish or English, Devanagari or
+ * Roman script) into a structured ledger action. Runs in the browser and in
+ * Node (for tests and server-side fallback). No API keys, no network.
+ *
+ *   parse("Sharma ji, do kilo cheeni, ek tel, saadhe teen sau udhaar", { customers })
+ *   -> { intent: "credit", customer: {...}, amount: 350, items: [...], confidence: 0.95 }
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.BolParser = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ---------------------------------------------------------------------------
+  // 1. Devanagari -> Roman transliteration (enough for matching, not for print)
+  // ---------------------------------------------------------------------------
+  const DV_VOWELS = { 'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ऋ': 'ri', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऑ': 'o', 'ऍ': 'e' };
+  const DV_MATRAS = { 'ा': 'aa', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'ृ': 'ri', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ॉ': 'o', 'ॅ': 'e' };
+  const DV_CONS = {
+    'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n',
+    'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+    'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh',
+    'ष': 'sh', 'स': 's', 'ह': 'h', 'क़': 'q', 'ख़': 'kh', 'ग़': 'g', 'ज़': 'z', 'ड़': 'r', 'ढ़': 'rh', 'फ़': 'f', 'य़': 'y'
+  };
+  const NUKTA_BASE = { 'क': 'क़', 'ख': 'ख़', 'ग': 'ग़', 'ज': 'ज़', 'ड': 'ड़', 'ढ': 'ढ़', 'फ': 'फ़', 'य': 'य़' };
+  const DV_DIGITS = { '०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9' };
+
+  function hasDevanagari(s) { return /[ऀ-ॿ]/.test(s); }
+
+  function transliterate(input) {
+    if (!hasDevanagari(input)) return input;
+    // fold base + nukta into single precomposed consonant
+    const chars = [];
+    for (const ch of input.normalize('NFC')) {
+      if (ch === '़' && chars.length && NUKTA_BASE[chars[chars.length - 1]]) chars[chars.length - 1] = NUKTA_BASE[chars[chars.length - 1]];
+      else chars.push(ch);
+    }
+    let out = '';
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i], next = chars[i + 1];
+      if (DV_CONS[ch]) {
+        out += DV_CONS[ch];
+        if (next === '्') { i++; continue; }          // virama: no vowel
+        if (DV_MATRAS[next]) { out += DV_MATRAS[next]; i++; continue; }
+        // inherent 'a', dropped at end of word (schwa deletion)
+        const endOfWord = !next || !/[ऀ-ॿ]/.test(next) || next === 'ं' || next === 'ँ';
+        if (!endOfWord || next === 'ं' || next === 'ँ') out += 'a';
+      } else if (DV_VOWELS[ch]) out += DV_VOWELS[ch];
+      else if (DV_MATRAS[ch]) out += DV_MATRAS[ch];
+      else if (ch === 'ं' || ch === 'ँ') out += 'n';
+      else if (ch === 'ः') out += 'h';
+      else if (DV_DIGITS[ch]) out += DV_DIGITS[ch];
+      else if (ch === '।') out += ' ';
+      else out += ch;
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Spelling-tolerant comparison
+  // ---------------------------------------------------------------------------
+  // canonical: collapse the many ways Hinglish is spelt (aa/a, ee/i, w/v, z/j...)
+  function canonical(word) {
+    let w = transliterate(String(word)).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    w = w.replace(/[^a-z0-9]/g, '');
+    w = w.replace(/ph/g, 'f').replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/ck/g, 'k')
+      .replace(/ee|ii/g, 'i').replace(/oo|uu/g, 'u').replace(/aa+/g, 'a')
+      .replace(/([bcdfghjklmnprstvxy])\1/g, '$1')   // double consonants
+      .replace(/y$/, 'i');
+    return w;
+  }
+  // skeleton: also drops the vowel 'a' (except first letter) so "kitana"=="kitna"
+  function skeleton(word) {
+    const c = canonical(word);
+    return c.length <= 1 ? c : c[0] + c.slice(1).replace(/a/g, '');
+  }
+  function lev(a, b) {
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function similarity(a, b) {
+    const sa = skeleton(a), sb = skeleton(b);
+    if (!sa || !sb) return 0;
+    if (sa === sb) return 1;
+    const ca = canonical(a), cb = canonical(b);
+    const s1 = 1 - lev(sa, sb) / Math.max(sa.length, sb.length);
+    const s2 = 1 - lev(ca, cb) / Math.max(ca.length, cb.length);
+    return Math.max(s1, s2);
+  }
+
+  // keyword sets are compared by skeleton; long words tolerate one typo
+  // fuzzy=true lets long keywords survive one wrong letter ("udhaar" ~ "udhar")
+  function makeSet(words, fuzzy) {
+    const set = new Set(words.map(skeleton));
+    const canon = new Set(words.map(canonical));
+    return {
+      has(token) {
+        const s = skeleton(token);
+        if (!s) return false;
+        if (canon.has(canonical(token))) return true;
+        if (s.length >= 3 && set.has(s)) return true;
+        if (!fuzzy || s.length < 5) return false;
+        for (const k of set) if (k.length >= 5 && Math.abs(k.length - s.length) <= 1 && lev(k, s) <= 1) return true;
+        return false;
+      }
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. Vocabulary
+  // ---------------------------------------------------------------------------
+  const HINDI_NUMBERS = [
+    ['shunya', 0], ['sifar', 0], ['zero', 0], ['ek', 1], ['do', 2], ['teen', 3], ['tin', 3], ['char', 4], ['chaar', 4],
+    ['paanch', 5], ['panch', 5], ['chhe', 6], ['chhah', 6], ['che', 6], ['chah', 6], ['saat', 7], ['sat', 7],
+    ['aath', 8], ['aat', 8], ['nau', 9], ['das', 10], ['gyarah', 11], ['gyara', 11], ['barah', 12], ['bara', 12],
+    ['terah', 13], ['tera', 13], ['chaudah', 14], ['chauda', 14], ['pandrah', 15], ['pandra', 15], ['solah', 16], ['sola', 16],
+    ['satrah', 17], ['satra', 17], ['atharah', 18], ['athara', 18], ['attharah', 18], ['unnis', 19], ['unnees', 19],
+    ['bees', 20], ['ikkis', 21], ['bais', 22], ['baais', 22], ['teis', 23],['chaubis', 24], ['chaubees', 24],
+    ['pachchis', 25], ['pachis', 25], ['pachees', 25], ['chhabbis', 26], ['chabbis', 26], ['sattais', 27], ['sattaees', 27],
+    ['atthais', 28], ['athais', 28], ['untis', 29], ['untees', 29], ['tees', 30], ['iktis', 31], ['ikattis', 31],
+    ['battis', 32], ['taintis', 33], ['tetis', 33], ['chautis', 34], ['paintis', 35], ['chhattis', 36], ['saintis', 37],
+    ['adtis', 38], ['artis', 38], ['untalis', 39], ['chalis', 40], ['chaalis', 40], ['iktalis', 41], ['bayalis', 42],
+    ['taintalis', 43], ['chavalis', 44], ['chauvalis', 44], ['paintalis', 45], ['chhiyalis', 46], ['saintalis', 47],
+    ['adtalis', 48], ['unchas', 49], ['pachas', 50], ['pachaas', 50], ['ikyavan', 51], ['bavan', 52], ['baavan', 52],
+    ['tirpan', 53], ['chauvan', 54], ['pachpan', 55], ['chhappan', 56], ['sattavan', 57], ['atthavan', 58], ['unsath', 59],
+    ['saath', 60], ['ikasath', 61], ['basath', 62], ['tirsath', 63], ['chausath', 64], ['painsath', 65], ['chhiyasath', 66],
+    ['sadsath', 67], ['adsath', 68], ['unhattar', 69], ['sattar', 70], ['ikhattar', 71], ['bahattar', 72], ['tihattar', 73],
+    ['chauhattar', 74], ['pachhattar', 75], ['chhihattar', 76], ['satattar', 77], ['athattar', 78], ['unasi', 79],
+    ['assi', 80], ['ikyasi', 81], ['bayasi', 82], ['tirasi', 83], ['chaurasi', 84], ['pachasi', 85], ['chhiyasi', 86],
+    ['sattasi', 87], ['athasi', 88], ['navasi', 89], ['nabbe', 90], ['ikyanve', 91], ['banave', 92], ['tiranave', 93],
+    ['chauranave', 94], ['pachanave', 95], ['chhiyanave', 96], ['sattanave', 97], ['atthanave', 98], ['ninyanave', 99]
+  ];
+  const EN_NUMBERS = [
+    ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9],
+    ['ten', 10], ['eleven', 11], ['twelve', 12], ['thirteen', 13], ['fourteen', 14], ['fifteen', 15], ['sixteen', 16],
+    ['seventeen', 17], ['eighteen', 18], ['nineteen', 19], ['twenty', 20], ['thirty', 30], ['forty', 40], ['fifty', 50],
+    ['sixty', 60], ['seventy', 70], ['eighty', 80], ['ninety', 90]
+  ];
+  const NUMBER_WORDS = new Map();
+  for (const [w, n] of HINDI_NUMBERS.concat(EN_NUMBERS)) {
+    const c = canonical(w);
+    if (c && !NUMBER_WORDS.has(c)) NUMBER_WORDS.set(c, n);
+  }
+  const MULTIPLIERS = new Map([['sau', 100], ['so', 100], ['hundred', 100], ['hajar', 1000], ['hjar', 1000], ['thousand', 1000], ['lakh', 100000], ['lac', 100000], ['lack', 100000]].map(([w, n]) => [canonical(w), n]));
+  // fractions that modify the number that follows: saadhe teen = 3.5, sava do = 2.25, paune paanch = 4.75
+  const FRACTION_PREFIX = new Map([['sadhe', 0.5], ['sarhe', 0.5], ['sade', 0.5], ['sava', 0.25], ['sauva', 0.25], ['paune', -0.25], ['pone', -0.25]].map(([w, n]) => [canonical(w), n]));
+  // fractions that are numbers on their own
+  const FRACTION_WORDS = new Map([['dedh', 1.5], ['derh', 1.5], ['dhai', 2.5], ['adhai', 2.5], ['dhaai', 2.5]].map(([w, n]) => [canonical(w), n]));
+
+  const UNITS = makeSet(['kilo', 'kg', 'kilogram', 'gram', 'gm', 'grams', 'litre', 'liter', 'ltr', 'litar', 'packet', 'paket', 'paiket', 'pack', 'dozen', 'darjan', 'piece', 'pcs', 'pis', 'peti', 'bori', 'bottle', 'botal', 'dibba', 'dabba', 'box'], true);
+  const MONEY = makeSet(['rupaye', 'rupay', 'rupiya', 'rupees', 'rupee', 'rs', 'rupe', 'rupaiya'], true);
+  const KW = {
+    credit: makeSet(['udhaar', 'udhar', 'udhari', 'credit', 'khate', 'khata', 'likho', 'likh', 'likhna', 'likhiye', 'liya', 'liye', 'lekar', 'baki', 'baaki', 'loan', 'borrowed', 'owes', 'owe', 'took', 'due'], true),
+    payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid'], true),
+    query: makeSet(['kitna', 'kitne', 'kitni', 'kiska', 'kiske', 'kiski', 'kaun', 'balance', 'bakaya', 'bacha', 'batao', 'bataiye']),
+    reminder: makeSet(['yaad', 'yad', 'remind', 'reminder', 'tagada', 'takaja'], true),
+    undo: makeSet(['hatao', 'hata', 'hatado', 'mitao', 'mita', 'delete', 'galti', 'pichla', 'pichli', 'pichhla'], true),
+    summary: makeSet(['hisaab', 'hisab', 'summary', 'report'], true),
+    phone: makeSet(['number', 'nambar', 'nambr', 'phone', 'fone', 'mobile', 'mobail'], true),
+    top: makeSet(['sabse', 'sabsay', 'most', 'jyada', 'zyada', 'jada']),
+    today: makeSet(['aaj', 'aj', 'today'])
+  };
+  const CONFIRM = makeSet(['haan', 'han', 'ha', 'haa', 'hn', 'theek', 'thik', 'sahi', 'ok', 'okay', 'yes', 'bilkul', 'correct', 'right', 'save', 'done', 'hanji', 'ji']);
+  const DENY = makeSet(['nahi', 'nahin', 'nai', 'na', 'no', 'galat', 'cancel', 'mat', 'ruko', 'wrong', 'nope']);
+  const HONORIFICS = makeSet(['ji', 'jee', 'bhai', 'bhaiya', 'bhaiyya', 'sahab', 'saab', 'sahib', 'uncle', 'aunty', 'anti', 'didi', 'madam', 'mam', 'sir', 'bhabhi', 'chacha', 'chachi', 'dada', 'dadi', 'beta', 'babu', 'shri', 'shrimati', 'mr', 'mrs']);
+  const PARTICLES = makeSet(['ne', 'ka', 'ki', 'ke', 'ko', 'se', 'me', 'mein', 'mai', 'par', 'pe', 'aur', 'and', 'hai', 'he', 'tha', 'the', 'is', 'ye', 'yeh', 'vo', 'woh', 'unka', 'unke', 'unki', 'please', 'plz', 'gaye', 'gaya', 'gayi', 'diya', 'kar', 'karo', 'kardo', 'kijiye', 'to', 'toh', 'bhi', 'abhi', 'kal', 'subah', 'sham', 'aaj', 'aj', 'today', 'wala', 'vala', 'wali', 'wale', 'vale', 'ek']);
+  // verbs after which "do" means "give/do it", not the number 2
+  const DO_VERBS = makeSet(['likh', 'kar', 'hata', 'de', 'bata', 'jod', 'bhej', 'mita', 'dal', 'daal', 'rakh', 'save', 'chadha', 'jama']);
+  const FIRST_HALF = makeSet(['pehla', 'pehle', 'pahla', 'pahle', 'first', 'shuru', 'shuruvat']);
+  const SECOND_HALF = makeSet(['aakhri', 'akhri', 'antim', 'doosra', 'dusra', 'second', 'last', 'baad', 'baki', 'baaki']);
+
+  // ---------------------------------------------------------------------------
+  // 4. Tokenising and number groups
+  // ---------------------------------------------------------------------------
+  function tokenize(text) {
+    const t = transliterate(String(text || ''))
+      .replace(/₹\s*/g, ' rs ')
+      .replace(/(\d),(?=\d)/g, '$1')          // 1,200 -> 1200
+      .replace(/(\d)\s*\/-/g, '$1')            // 340/- -> 340
+      .replace(/([a-zA-Z])(\d)/g, '$1 $2').replace(/(\d)([a-zA-Z])/g, '$1 $2');
+    const raw = t.split(/[\s,.;:!?()"'“”‘’\-–—\/]+/).filter(Boolean);
+    return raw.map((w, i) => ({ raw: w, c: canonical(w), i }));
+  }
+
+  function numberValueOf(tok) {
+    if (/^\d+(\.\d+)?$/.test(tok.raw)) return { kind: 'num', v: parseFloat(tok.raw) };
+    if (NUMBER_WORDS.has(tok.c)) return { kind: 'num', v: NUMBER_WORDS.get(tok.c) };
+    if (FRACTION_WORDS.has(tok.c)) return { kind: 'num', v: FRACTION_WORDS.get(tok.c) };
+    if (MULTIPLIERS.has(tok.c)) return { kind: 'mul', v: MULTIPLIERS.get(tok.c) };
+    if (FRACTION_PREFIX.has(tok.c)) return { kind: 'frac', v: FRACTION_PREFIX.get(tok.c) };
+    return null;
+  }
+
+  // Finds runs like "saadhe teen sau", "do hazaar paanch sau", "340", "dedh sau"
+  function numberGroups(tokens) {
+    const groups = [];
+    let g = null;
+    const flush = (endIdx) => {
+      if (g && g.hasNum) {
+        const value = Math.round((g.total + g.current) * 100) / 100;
+        groups.push({ start: g.start, end: endIdx, value, digits: g.digits });
+      }
+      g = null;
+    };
+    for (let k = 0; k < tokens.length; k++) {
+      const tok = tokens[k];
+      let nv = numberValueOf(tok);
+      // "likh do" / "kar do": imperative, not the number 2
+      if (nv && tok.c === 'do' && k > 0 && DO_VERBS.has(tokens[k - 1].raw)) nv = null;
+      // "ek" right before a non-number word inside a name span is still a number ("ek tel"), keep it
+      if (!nv) { flush(k - 1); continue; }
+      if (!g) g = { start: k, total: 0, current: 0, frac: 0, hasNum: false, digits: '' };
+      if (nv.kind === 'frac') { g.frac = nv.v; continue; }
+      if (nv.kind === 'num') {
+        let v = nv.v;
+        if (g.frac) { v = g.frac < 0 ? v + g.frac : v + g.frac; g.frac = 0; }
+        // two bare numbers in a row ("2 340") are separate groups
+        if (g.hasNum && g.current !== 0 && !(g.current >= 20 && v < 10 && g.current % 10 === 0)) {
+          flush(k - 1); g = { start: k, total: 0, current: 0, frac: 0, hasNum: false, digits: '' };
+        }
+        g.current += v; g.hasNum = true;
+        g.digits += /^\d+$/.test(tok.raw) ? tok.raw : String(nv.v);
+        continue;
+      }
+      if (nv.kind === 'mul') {
+        if (!g.hasNum) { g.current = 1 + (g.frac || 0); g.frac = 0; g.hasNum = true; }
+        g.total += g.current * nv.v; g.current = 0;
+      }
+    }
+    flush(tokens.length - 1);
+    return groups;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. Phone numbers ("nau aath double five ...", "98765 43210", "+91 ...")
+  // ---------------------------------------------------------------------------
+  const PHONE_DIGIT = new Map();
+  [['shunya', 0], ['sifar', 0], ['zero', 0], ['o', 0], ['oh', 0], ['ek', 1], ['one', 1], ['do', 2], ['two', 2], ['teen', 3], ['three', 3],
+   ['char', 4], ['chaar', 4], ['four', 4], ['for', 4], ['paanch', 5], ['panch', 5], ['five', 5], ['chhe', 6], ['che', 6], ['chah', 6], ['six', 6],
+   ['saat', 7], ['seven', 7], ['aath', 8], ['aat', 8], ['eight', 8], ['nau', 9], ['nine', 9]].forEach(([w, d]) => PHONE_DIGIT.set(canonical(w), String(d)));
+  const REPEAT = new Map([['double', 2], ['dabal', 2], ['dubble', 2], ['dubal', 2], ['triple', 3], ['tripal', 3], ['tribal', 3]].map(([w, n]) => [canonical(w), n]));
+
+  function extractPhoneDigits(text) {
+    const tokens = tokenize(String(text).replace(/\+\s*9\s*1/g, ' '));
+    let out = '';
+    let repeat = 1;
+    for (let k = 0; k < tokens.length; k++) {
+      const tok = tokens[k];
+      if (REPEAT.has(tok.c)) { repeat = REPEAT.get(tok.c); continue; }
+      let piece = null;
+      if (/^\d+$/.test(tok.raw)) piece = tok.raw;
+      else if (PHONE_DIGIT.has(tok.c)) piece = PHONE_DIGIT.get(tok.c);
+      else if (NUMBER_WORDS.has(tok.c) && NUMBER_WORDS.get(tok.c) >= 10) {
+        let v = NUMBER_WORDS.get(tok.c);
+        // "ninety eight" -> 98
+        const nx = tokens[k + 1];
+        if (v % 10 === 0 && v >= 20 && nx && NUMBER_WORDS.has(nx.c) && NUMBER_WORDS.get(nx.c) > 0 && NUMBER_WORDS.get(nx.c) < 10) { v += NUMBER_WORDS.get(nx.c); k++; }
+        piece = String(v);
+      }
+      if (piece === null) { repeat = 1; continue; }
+      if (repeat > 1 && piece.length === 1) piece = piece.repeat(repeat);
+      repeat = 1;
+      out += piece;
+    }
+    return out;
+  }
+
+  function validatePhone(digits) {
+    let d = String(digits || '').replace(/\D/g, '');
+    if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+    if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+    if (d.length === 10 && /^[6-9]/.test(d)) return { ok: true, phone: d, first: d.slice(0, 5), second: d.slice(5) };
+    if (d.length === 0) return { ok: false, phone: d, error: 'none', message: 'Number sunai nahi diya, phir boliye.' };
+    if (d.length < 10) return { ok: false, phone: d, error: 'short', message: `Sirf ${d.length} ank mile, 10 chahiye. Phir boliye.` };
+    if (d.length > 10) return { ok: false, phone: d, error: 'long', message: `${d.length} ank mile, 10 chahiye. Phir boliye.` };
+    return { ok: false, phone: d, error: 'prefix', message: 'Mobile number 6, 7, 8 ya 9 se shuru hota hai. Phir boliye.' };
+  }
+
+  // "pehla hissa 98756" -> replace the first five digits only
+  function parseHalfCorrection(text, currentPhone) {
+    const tokens = tokenize(text);
+    let half = null;
+    for (const t of tokens) {
+      if (FIRST_HALF.has(t.raw)) { half = 'first'; break; }
+      if (SECOND_HALF.has(t.raw)) { half = 'second'; break; }
+    }
+    let digits = extractPhoneDigits(text);
+    // "aakhri paanch 43219": the word "paanch" means "last five", not the digit 5
+    if (digits.length === 6 && /^(5)/.test(digits) && tokens.some((t) => ['panch', 'five'].includes(t.c))) digits = digits.slice(1);
+    if (!half || digits.length !== 5 || !currentPhone || currentPhone.length !== 10) return null;
+    const phone = half === 'first' ? digits + currentPhone.slice(5) : currentPhone.slice(0, 5) + digits;
+    return { half, digits, phone };
+  }
+
+  // speak digits one by one: "9 8 7 6 5" in Hindi words
+  const DIGIT_SPEECH = { hi: ['shoonya', 'ek', 'do', 'teen', 'chaar', 'paanch', 'chhah', 'saat', 'aath', 'nau'], en: ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'] };
+  function speakDigits(digits, lang) {
+    const words = DIGIT_SPEECH[lang === 'en' ? 'en' : 'hi'];
+    return String(digits).split('').map((d) => words[+d] || d).join(', ');
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. Customer matching (nicknames, spelling, script)
+  // ---------------------------------------------------------------------------
+  function nameStrings(c) {
+    const arr = [c.english_name, c.display_name].concat(c.aliases || []).filter(Boolean);
+    return arr.map((s) => transliterate(s));
+  }
+  function wordsOf(s) { return transliterate(s).split(/[\s.\-]+/).filter((w) => canonical(w).length >= 2); }
+
+  function scoreCustomer(spanWords, customer) {
+    let best = 0;
+    const spanJoined = spanWords.join(' ');
+    for (const ns of nameStrings(customer)) {
+      if (canonical(ns) === canonical(spanJoined)) return 1;
+      const nWords = wordsOf(ns).filter((w) => !HONORIFICS.has(w));
+      if (!nWords.length) continue;
+      const full = similarity(spanWords.join(''), nWords.join(''));
+      let sum = 0;
+      for (const sw of spanWords) {
+        let m = 0;
+        for (const nw of nWords) m = Math.max(m, similarity(sw, nw));
+        sum += m;
+      }
+      const tokenAvg = sum / spanWords.length;
+      best = Math.max(best, full, tokenAvg * 0.97);
+    }
+    return best;
+  }
+
+  function matchCustomer(spanWords, customers) {
+    if (!spanWords.length || !customers || !customers.length) return { best: null, candidates: [], ambiguous: false };
+    const scored = customers.map((c) => ({ customer: c, score: scoreCustomer(spanWords, c) }))
+      .filter((s) => s.score >= 0.72).sort((a, b) => b.score - a.score);
+    if (!scored.length) return { best: null, candidates: [], ambiguous: false };
+    const top = scored[0];
+    const close = scored.filter((s) => top.score - s.score < 0.06);
+    const ambiguous = close.length > 1;
+    return { best: top.score >= 0.8 && !ambiguous ? top : null, candidates: (ambiguous ? close : scored).slice(0, 3), ambiguous };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. The main parse
+  // ---------------------------------------------------------------------------
+  function isKeyword(tokRaw) {
+    for (const k in KW) if (KW[k].has(tokRaw)) return true;
+    return MONEY.has(tokRaw) || UNITS.has(tokRaw);
+  }
+  function titleCase(words) { return words.map((w) => (hasDevanagari(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' '); }
+
+  function detectIntent(tokens, hasAmount, phoneDigits) {
+    const has = (set) => tokens.some((t) => set.has(t.raw));
+    const raws = tokens.map((t) => t.c);
+    if (has(KW.undo) && (has(KW.undo) && (raws.includes('hatao') || raws.includes('mitao') || raws.includes('delete') || tokens.some((t) => /^(hata|mita)/.test(t.c))))) return 'undo';
+    if (has(KW.phone) && phoneDigits.length >= 6) return 'add_phone';
+    if (has(KW.reminder)) return 'reminder';
+    if (has(KW.summary) && !hasAmount) return 'summary';
+    if (has(KW.query) && !hasAmount) {
+      if (has(KW.top)) return 'top_dues';
+      if (has(KW.today)) return 'today_total';
+      return 'balance_query';
+    }
+    if (has(KW.payment)) return 'payment';
+    if (hasAmount || has(KW.credit)) return 'credit';
+    if (has(KW.phone)) return 'add_phone';
+    return 'unknown';
+  }
+
+  function parse(text, opts) {
+    opts = opts || {};
+    const customers = opts.customers || [];
+    const tokens = tokenize(text);
+    const result = {
+      text: String(text || ''), intent: 'unknown', customer: null, candidates: [], newName: null,
+      amount: null, items: [], phone: null, phoneCheck: null, confidence: 0,
+      isConfirm: false, isDeny: false, flags: {}
+    };
+    if (!tokens.length) { result.flags.empty = true; return result; }
+
+    // yes / no detection (used while a card is waiting)
+    result.isConfirm = tokens.length <= 4 && CONFIRM.has(tokens[0].raw) && !tokens.some((t) => DENY.has(t.raw));
+    result.isDeny = DENY.has(tokens[0].raw) || (tokens.length <= 3 && tokens.some((t) => DENY.has(t.raw)));
+
+    const phoneDigits = extractPhoneDigits(text);
+    let groups = numberGroups(tokens);
+    // long digit strings are phone numbers, not money
+    const phoneLike = groups.filter((g) => String(Math.round(g.value)).length >= 7 || g.digits.length >= 7);
+    groups = groups.filter((g) => !phoneLike.includes(g));
+
+    // items: number + unit + name, or number + name ("ek tel", "2 maggi")
+    const used = new Set();
+    for (const g of groups) {
+      const next = tokens[g.end + 1];
+      if (!next) continue;
+      if (UNITS.has(next.raw)) {
+        const nameTok = tokens[g.end + 2];
+        const name = nameTok && !isKeyword(nameTok.raw) && !numberValueOf(nameTok) ? nameTok.raw : '';
+        result.items.push({ qty: g.value, unit: next.raw.toLowerCase(), name });
+        used.add(g);
+      } else if (!isKeyword(next.raw) && !numberValueOf(next) && !HONORIFICS.has(next.raw) && !PARTICLES.has(next.raw) && !CONFIRM.has(next.raw) && !DENY.has(next.raw)) {
+        result.items.push({ qty: g.value, unit: '', name: next.raw });
+        used.add(g);
+      }
+    }
+    let money = groups.filter((g) => !used.has(g));
+    // an "item" that is next to a money word is really the amount ("340 rupaye")
+    if (!money.length && groups.length) money = groups.filter((g) => tokens[g.end + 1] && MONEY.has(tokens[g.end + 1].raw));
+    const nearMoney = money.filter((g) => {
+      const around = tokens.slice(Math.max(0, g.start - 2), g.end + 3);
+      return around.some((t) => MONEY.has(t.raw) || KW.credit.has(t.raw) || KW.payment.has(t.raw));
+    });
+    const chosen = nearMoney.length ? nearMoney[nearMoney.length - 1] : money[money.length - 1];
+    if (chosen) result.amount = chosen.value;
+    if (chosen && result.items.length) result.items = result.items.filter((it) => !(it.qty === chosen.value && !it.unit && MONEY.has(it.name)));
+
+    result.intent = detectIntent(tokens, result.amount != null, phoneDigits);
+
+    if (result.intent === 'add_phone') {
+      result.amount = null; result.items = [];
+      result.phoneCheck = validatePhone(phoneDigits);
+      result.phone = result.phoneCheck.ok ? result.phoneCheck.phone : null;
+    }
+
+    // customer: the words before the first particle/number/keyword ("Sharma ji ne ...")
+    const numberIdx = new Set();
+    for (const g of numberGroups(tokens)) for (let k = g.start; k <= g.end; k++) numberIdx.add(k);
+    const span = [];
+    for (let k = 0; k < tokens.length; k++) {
+      const t = tokens[k];
+      const stop = numberIdx.has(k) || isKeyword(t.raw) || PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || CONFIRM.has(t.raw) || DENY.has(t.raw) || REPEAT.has(t.c);
+      if (stop) { if (span.length) break; continue; }
+      span.push(t.raw);
+      if (span.length >= 3) break;
+    }
+    const nameIntents = ['credit', 'payment', 'balance_query', 'reminder', 'add_phone', 'unknown'];
+    if (span.length && nameIntents.includes(result.intent)) {
+      const m = matchCustomer(span, customers);
+      if (m.best) result.customer = { id: m.best.customer.id, name: m.best.customer.display_name || m.best.customer.english_name, score: Math.round(m.best.score * 100) / 100 };
+      result.candidates = m.candidates.map((s) => ({ id: s.customer.id, name: s.customer.display_name || s.customer.english_name, score: Math.round(s.score * 100) / 100 }));
+      if (m.ambiguous) result.flags.ambiguous = true;
+      if (!m.best && !m.ambiguous) { result.newName = titleCase(span); result.flags.newCustomer = true; }
+    }
+
+    // confidence: how sure are we that this is exactly what the owner meant
+    let conf = 0;
+    if (['credit', 'payment'].includes(result.intent)) {
+      conf = 0.35;
+      if (result.customer) conf += result.customer.score >= 0.95 ? 0.35 : 0.25;
+      if (result.amount != null) conf += nearMoney.length ? 0.25 : 0.15;
+      if (tokens.some((t) => KW.credit.has(t.raw) || KW.payment.has(t.raw))) conf += 0.05;
+      if (result.flags.ambiguous) conf = Math.min(conf, 0.6);
+      if (result.flags.newCustomer) conf = Math.min(conf, 0.7);
+      if (!result.customer && !result.newName && !result.flags.ambiguous) { result.flags.missingCustomer = true; conf = Math.min(conf, 0.5); }
+      if (money.length > 1 && !nearMoney.length) conf = Math.min(conf, 0.75);
+    } else if (result.intent === 'add_phone') {
+      conf = result.phone ? 0.8 : 0.4;
+    } else if (result.intent !== 'unknown') {
+      conf = 0.9;
+    }
+    if (['credit', 'payment'].includes(result.intent) && result.amount == null) result.flags.missingAmount = true;
+    result.confidence = Math.round(Math.min(conf, 1) * 100) / 100;
+    return result;
+  }
+
+  // "nahi, 430" / "Sharma nahi Verma" while a card is open
+  function parseCorrection(text, customers) {
+    const tokens = tokenize(text);
+    const denyIdx = tokens.findIndex((t) => DENY.has(t.raw));
+    if (denyIdx < 0) return null;
+    const groups = numberGroups(tokens).filter((g) => g.start > denyIdx || denyIdx === 0);
+    const out = {};
+    if (groups.length) out.amount = groups[groups.length - 1].value;
+    const after = tokens.slice(denyIdx + 1).filter((t) => !numberValueOf(t) && !isKeyword(t.raw) && !PARTICLES.has(t.raw) && !HONORIFICS.has(t.raw) && !CONFIRM.has(t.raw) && !DENY.has(t.raw)).map((t) => t.raw);
+    if (after.length && !out.amount) {
+      const m = matchCustomer(after.slice(0, 3), customers || []);
+      if (m.best) out.customer = { id: m.best.customer.id, name: m.best.customer.display_name || m.best.customer.english_name };
+      else if (m.ambiguous) out.candidates = m.candidates.map((s) => ({ id: s.customer.id, name: s.customer.display_name || s.customer.english_name }));
+      else out.newName = titleCase(after.slice(0, 3));
+    }
+    return Object.keys(out).length ? out : { cancel: true };
+  }
+
+  // the owner picks between candidates by saying a name or "pehla/doosra"
+  function pickCandidate(text, candidates) {
+    const tokens = tokenize(text);
+    if (tokens.some((t) => FIRST_HALF.has(t.raw))) return candidates[0] || null;
+    if (tokens.some((t) => SECOND_HALF.has(t.raw))) return candidates[1] || null;
+    let best = null, bestScore = 0;
+    const words = tokens.filter((t) => !HONORIFICS.has(t.raw) && !PARTICLES.has(t.raw)).map((t) => t.raw);
+    for (const c of candidates) {
+      // best single word wins: "Rakesh wale" -> "Rakesh"
+      let s = 0;
+      for (const w of words) s = Math.max(s, scoreCustomer([w], { english_name: c.name, display_name: c.name }));
+      if (s > bestScore) { bestScore = s; best = c; }
+    }
+    return bestScore >= 0.75 ? best : null;
+  }
+
+  return {
+    parse, parseCorrection, pickCandidate, extractPhoneDigits, validatePhone, parseHalfCorrection,
+    speakDigits, transliterate, canonical, skeleton, similarity, numberGroups, tokenize, matchCustomer,
+    isConfirm: (t) => parse(t).isConfirm, isDeny: (t) => parse(t).isDeny
+  };
+});

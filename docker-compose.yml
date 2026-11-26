@@ -1,0 +1,21 @@
+services:
+  bol-khata:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # All optional. The app starts and works fully without any keys
+      # (browser speech + built-in Hinglish parser). Keys only upgrade speech quality.
+      - WISPR_API_KEY=${WISPR_API_KEY:-}
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - SEED_DEMO=${SEED_DEMO:-true}
+    volumes:
+      - khata-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  khata-data:

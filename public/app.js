@@ -1,0 +1,1145 @@
+/* Bol-Khata front end. One conversation at a time: the owner speaks, the app
+ * shows a card and reads it back, the owner says haan / nahi / a correction. */
+(function () {
+  'use strict';
+  const P = window.BolParser;
+  const $ = (sel, el) => (el || document).querySelector(sel);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rupees = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+  // ---------------------------------------------------------------------------
+  // Words the app says and shows (Hindi/Hinglish default, English option)
+  // ---------------------------------------------------------------------------
+  const T = {
+    hi: {
+      tab_home: 'Bolo', tab_customers: 'Grahak', tab_settings: 'Dukaan',
+      today_credit: 'Aaj udhaar', today_paid: 'Aaj jama', total_due: 'Kul baaki',
+      hint_title: 'Mic dabaiye aur boliye', hint_sub: 'Jaise aap grahak se baat karte hain',
+      hold: 'Dabaa ke boliye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…',
+      type_placeholder: 'Ya yahan likhiye…', send: 'Bhejo',
+      credit: 'Udhaar', payment: 'Jama', yes: '✓ Haan', no: '✗ Nahi', edit: '✎ Badlein',
+      heard: 'Suna', saving_in: 'sec mein save hoga — "nahi" boliye rokne ke liye',
+      readback_credit: '{name}, {amount} udhaar. Theek?', readback_payment: '{name} ne {amount} diye. Theek?',
+      saved: 'Save ho gaya', saved_bal: 'Save. {name} ka ab {balance} baaki.', cancelled: 'Theek hai, cancel.',
+      not_clear: 'Awaaz saaf nahi aayi, phir boliye.', not_understood: 'Samajh nahi aaya. Aise boliye: Sharma ji 340 udhaar.',
+      ask_amount: 'Kitne rupaye?', ask_customer: 'Kiske khaate mein?', which: '{a} ya {b}?', which_title: 'Kaunse grahak?',
+      new_customer: 'Naya grahak: {name}. Save karein?', new_customer_title: 'Naya grahak',
+      link_phone: '{name} ka number jodein? Contact se chuniye ya number boliye.', link_title: 'Number jodein',
+      from_contact: '📇 Contact se', speak_number: '🎙 Number boliye', type_number: '⌨ Type', later: 'Baad mein',
+      say_number: '{name} ka number boliye.', customer_speaks: 'Grahak khud bolega', customer_speaks_msg: 'Grahak ji, apna mobile number boliye.',
+      number_check: 'Number: {digits}. Sahi?', first_wrong: 'Pehla hissa galat', second_wrong: 'Doosra hissa galat',
+      say_half: '{half} ke paanch ank boliye.', half_first: 'Pehle', half_second: 'Aakhri',
+      phone_saved: '{name} ka number save ho gaya.', dup_phone: 'Yeh number {other} ka hai. Kya dono ek hi grahak hain?',
+      same_customer: 'Haan, ek hi hain', different: 'Nahi, alag hain', merged: 'Dono khaate jod diye.',
+      welcome_wa: 'Welcome message bhejein (number check)',
+      balance_is: '{name} ka {balance} baaki hai.', balance_clear: '{name} ka koi baaki nahi.',
+      today_is: 'Aaj {credit} udhaar gaya, {paid} jama hua.', top_is: 'Sabse zyada baaki: {list}.',
+      summary_is: 'Aaj ka hisaab: {count} entry. Udhaar {credit}, jama {paid}. Kul baaki {due}.',
+      undo_q: 'Pichli entry hatayein? {name}, {amount}.', undone: 'Entry hata di.', nothing_undo: 'Hatane ke liye koi entry nahi.',
+      remind: '📲 Yaad dilao', remind_open: 'WhatsApp khul raha hai. Bhejne ke liye Send dabaiye.', no_phone: '{name} ka number nahi hai. Pehle number jodiye.',
+      big_amount: 'Yeh {name} ke aam udhaar se bahut zyada hai. Ank: {digits}. Pakka?',
+      offline_saved: 'Internet nahi hai. Baad mein bhejenge.', offline_bar: 'Offline — {n} entry bhejni baaki',
+      keypad_amount: 'Rakam likhiye', keypad_phone: 'Mobile number', done: 'Theek',
+      no_mic: 'Is browser mein mic nahi chalta. Neeche likhiye, ya Chrome kholiye.',
+      customers_title: 'Grahak', search: 'Naam se dhundhiye…', days: 'din', no_number: 'number nahi', add_number: '+ Number jodein', change_number: '✎ Number badlein',
+      history: 'Hisaab', back: '← Wapas', receipts: 'Har entry par WhatsApp receipt', play: 'Awaaz suniye',
+      shop_settings: 'Dukaan', shop_name: 'Dukaan ka naam', upi: 'UPI ID', language: 'Bhasha', save: 'Save karein',
+      engine_title: 'Awaaz ka engine', setup_title: 'Namaste! Bol-Khata mein swagat hai', setup_lang: 'Apni bhasha chuniye',
+      setup_shop: 'Dukaan ka naam boliye ya likhiye', setup_start: 'Shuru karein', setup_demo: 'Demo dukaan dekhein',
+      needs_key: 'Sarvam key chahiye'
+    },
+    en: {
+      tab_home: 'Speak', tab_customers: 'Customers', tab_settings: 'Shop',
+      today_credit: 'Credit today', today_paid: 'Paid today', total_due: 'Total due',
+      hint_title: 'Hold the mic and speak', hint_sub: 'The way you talk to customers',
+      hold: 'Hold to speak', listening: 'Listening…', thinking: 'Understanding…',
+      type_placeholder: 'Or type here…', send: 'Send',
+      credit: 'Credit', payment: 'Paid', yes: '✓ Yes', no: '✗ No', edit: '✎ Edit',
+      heard: 'Heard', saving_in: 's to auto-save — say "no" to stop',
+      readback_credit: '{name}, {amount} on credit. Correct?', readback_payment: '{name} paid {amount}. Correct?',
+      saved: 'Saved', saved_bal: 'Saved. {name} now owes {balance}.', cancelled: 'Okay, cancelled.',
+      not_clear: 'I could not hear clearly, please say it again.', not_understood: 'Sorry, try: Sharma ji 340 credit.',
+      ask_amount: 'How much?', ask_customer: 'Which customer?', which: '{a} or {b}?', which_title: 'Which customer?',
+      new_customer: 'New customer: {name}. Save?', new_customer_title: 'New customer',
+      link_phone: 'Add {name}\'s number? Pick a contact or say the number.', link_title: 'Add number',
+      from_contact: '📇 From contacts', speak_number: '🎙 Say number', type_number: '⌨ Type', later: 'Later',
+      say_number: 'Say {name}\'s number.', customer_speaks: 'Customer will say it', customer_speaks_msg: 'Please say your mobile number.',
+      number_check: 'Number: {digits}. Correct?', first_wrong: 'First half wrong', second_wrong: 'Second half wrong',
+      say_half: 'Say the {half} five digits.', half_first: 'first', half_second: 'last',
+      phone_saved: '{name}\'s number saved.', dup_phone: 'This number belongs to {other}. Same customer?',
+      same_customer: 'Yes, same person', different: 'No, different', merged: 'Accounts merged.',
+      welcome_wa: 'Send welcome message (checks number)',
+      balance_is: '{name} owes {balance}.', balance_clear: '{name} owes nothing.',
+      today_is: 'Today: {credit} credit, {paid} paid.', top_is: 'Highest dues: {list}.',
+      summary_is: 'Today: {count} entries. Credit {credit}, paid {paid}. Total due {due}.',
+      undo_q: 'Remove last entry? {name}, {amount}.', undone: 'Entry removed.', nothing_undo: 'Nothing to remove.',
+      remind: '📲 Remind', remind_open: 'Opening WhatsApp. Tap Send to send it.', no_phone: 'No number for {name}. Add a number first.',
+      big_amount: 'This is much more than {name} usually takes. Digits: {digits}. Sure?',
+      offline_saved: 'No internet. Will send later.', offline_bar: 'Offline — {n} entries waiting',
+      keypad_amount: 'Enter amount', keypad_phone: 'Mobile number', done: 'Done',
+      no_mic: 'This browser has no speech input. Type below, or open in Chrome.',
+      customers_title: 'Customers', search: 'Search by name…', days: 'days', no_number: 'no number', add_number: '+ Add number', change_number: '✎ Change number',
+      history: 'History', back: '← Back', receipts: 'WhatsApp receipt on every entry', play: 'Play voice',
+      shop_settings: 'Shop', shop_name: 'Shop name', upi: 'UPI ID', language: 'Language', save: 'Save',
+      engine_title: 'Speech engine', setup_title: 'Welcome to Bol-Khata', setup_lang: 'Choose your language',
+      setup_shop: 'Say or type your shop name', setup_start: 'Start', setup_demo: 'See demo shop',
+      needs_key: 'needs Sarvam key'
+    }
+  };
+  const LANGS = [
+    { code: 'hi', label: 'हिन्दी', sub: 'Hindi / Hinglish', bcp: 'hi-IN', hello: 'Namaste, Hindi chuni gayi' },
+    { code: 'en', label: 'English', sub: 'English (India)', bcp: 'en-IN', hello: 'English selected' },
+    { code: 'mr', label: 'मराठी', sub: 'Marathi', bcp: 'mr-IN', hello: 'Marathi', needsKey: true },
+    { code: 'ta', label: 'தமிழ்', sub: 'Tamil', bcp: 'ta-IN', hello: 'Tamil', needsKey: true },
+    { code: 'bn', label: 'বাংলা', sub: 'Bengali', bcp: 'bn-IN', hello: 'Bangla', needsKey: true },
+    { code: 'gu', label: 'ગુજરાતી', sub: 'Gujarati', bcp: 'gu-IN', hello: 'Gujarati', needsKey: true }
+  ];
+
+  // ---------------------------------------------------------------------------
+  // App state
+  // ---------------------------------------------------------------------------
+  const app = {
+    state: null, config: { stt: 'browser', tts: 'browser', llm: false, keys: {} },
+    tab: 'home', detailId: null, ctx: null, failures: 0, listening: false, countdown: null,
+    queue: JSON.parse(localStorage.getItem('bk_queue') || '[]')
+  };
+  const uiLang = () => (app.state && app.state.shop.language === 'en' ? 'en' : 'hi');
+  function t(key, vars) {
+    let s = (T[uiLang()][key] != null ? T[uiLang()][key] : T.hi[key]) || key;
+    for (const k in vars || {}) s = s.split('{' + k + '}').join(vars[k]);
+    return s;
+  }
+  const speechLang = () => (LANGS.find((l) => l.code === (app.state ? app.state.shop.language : 'hi')) || LANGS[0]).bcp;
+  const customers = () => (app.state ? app.state.customers : []);
+  const customerById = (id) => customers().find((c) => c.id === id);
+  const nameOf = (c) => (c ? c.display_name : '');
+  const spokenAmount = (n) => (uiLang() === 'en' ? n + ' rupees' : n + ' rupaye');
+
+  // ---------------------------------------------------------------------------
+  // Server calls (+ offline queue)
+  // ---------------------------------------------------------------------------
+  async function api(path, opts) {
+    const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {}));
+    let body = null;
+    try { body = await res.json(); } catch (e) { /* audio etc */ }
+    if (!res.ok) { const err = new Error((body && (body.message || body.error)) || res.status); err.status = res.status; err.body = body; throw err; }
+    return body;
+  }
+  const post = (path, data, method) => api(path, { method: method || 'POST', body: JSON.stringify(data || {}) });
+
+  async function refresh() {
+    app.state = await api('/api/state');
+    render();
+  }
+
+  function saveQueue() { localStorage.setItem('bk_queue', JSON.stringify(app.queue)); }
+  async function flushQueue() {
+    if (!app.queue.length || !navigator.onLine) return;
+    const pending = app.queue.slice();
+    for (const item of pending) {
+      try {
+        await post('/api/entries', item);
+        app.queue = app.queue.filter((q) => q.client_id !== item.client_id);
+        saveQueue();
+      } catch (e) { if (!e.status) break; app.queue = app.queue.filter((q) => q.client_id !== item.client_id); saveQueue(); }
+    }
+    await refresh().catch(() => {});
+  }
+  window.addEventListener('online', flushQueue);
+  setInterval(flushQueue, 15000);
+
+  // ---------------------------------------------------------------------------
+  // Speaking (Sarvam Bulbul if a key is set, else the phone's own voice)
+  // ---------------------------------------------------------------------------
+  let currentAudio = null;
+  function stopSpeaking() {
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  }
+  async function speak(text) {
+    stopSpeaking();
+    if (!text) return;
+    if (app.config.tts === 'sarvam') {
+      try {
+        const res = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang: app.state.shop.language }) });
+        if (res.ok) {
+          const url = URL.createObjectURL(await res.blob());
+          currentAudio = new Audio(url);
+          await new Promise((resolve) => { currentAudio.onended = resolve; currentAudio.onerror = resolve; currentAudio.play().catch(resolve); });
+          return;
+        }
+      } catch (e) { /* fall through to browser voice */ }
+    }
+    if (!window.speechSynthesis) return;
+    await new Promise((resolve) => {
+      const u = new SpeechSynthesisUtterance(text);
+      const lang = uiLang() === 'en' ? 'en-IN' : 'hi-IN';
+      u.lang = lang;
+      const voices = speechSynthesis.getVoices();
+      const v = voices.find((x) => x.lang === lang) || voices.find((x) => x.lang && x.lang.startsWith(lang.slice(0, 2)));
+      if (v) u.voice = v;
+      u.rate = 1.0;
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      u.onend = finish; u.onerror = finish;
+      setTimeout(finish, 900 + text.length * 90);   // never hang if the engine is silent
+      speechSynthesis.speak(u);
+    });
+  }
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+
+  // ---------------------------------------------------------------------------
+  // Listening: browser speech recognition, or record -> /api/stt (Wispr/Sarvam)
+  // ---------------------------------------------------------------------------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let micStream = null;
+  async function getMic() {
+    if (micStream && micStream.active) return micStream;
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    return micStream;
+  }
+  const canListen = () => !!(SR || (app.config.stt !== 'browser' && navigator.mediaDevices && window.MediaRecorder));
+
+  // Returns { stop(): Promise<{transcript, blob}> }; onPartial gets live words
+  async function startListening(onPartial, opts) {
+    opts = opts || {};
+    let recorder = null, chunks = [];
+    try {
+      const stream = await getMic();
+      if (window.MediaRecorder) {
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
+        recorder.start();
+      }
+    } catch (e) { if (app.config.stt !== 'browser') throw e; }
+    const stopRecorder = () => new Promise((resolve) => {
+      if (!recorder || recorder.state === 'inactive') return resolve(chunks.length ? new Blob(chunks, { type: recorder ? recorder.mimeType : 'audio/webm' }) : null);
+      recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+      recorder.stop();
+    });
+
+    if (app.config.stt !== 'browser') {
+      return {
+        async stop() {
+          const blob = await stopRecorder();
+          if (!blob || blob.size < 1200) return { transcript: '', blob };
+          const wav = await toWav16k(blob);
+          const res = await fetch('/api/stt?lang=' + app.state.shop.language, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav });
+          if (!res.ok) {
+            if (SR) { app.config.stt = 'browser'; renderEngineChip(); toast('Speech API failed — using browser speech'); }
+            return { transcript: '', blob };
+          }
+          const j = await res.json();
+          return { transcript: j.transcript || '', blob };
+        }
+      };
+    }
+
+    // browser speech recognition
+    const rec = new SR();
+    rec.lang = speechLang();
+    rec.interimResults = true;
+    rec.continuous = !opts.auto;
+    rec.maxAlternatives = 1;
+    let finalText = '', interim = '', ended = false, endResolve;
+    const endPromise = new Promise((r) => { endResolve = r; });
+    rec.onresult = (ev) => {
+      interim = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) finalText += r[0].transcript + ' ';
+        else interim += r[0].transcript;
+      }
+      onPartial && onPartial((finalText + interim).trim());
+    };
+    rec.onerror = () => {};
+    rec.onend = () => { ended = true; endResolve(); };
+    rec.start();
+    const result = {
+      ended: endPromise,
+      async stop() {
+        if (!ended) { try { rec.stop(); } catch (e) {} }
+        await Promise.race([endPromise, new Promise((r) => setTimeout(r, 1500))]);
+        const blob = await stopRecorder();
+        return { transcript: (finalText + ' ' + (ended ? '' : interim)).trim() || interim.trim(), blob };
+      }
+    };
+    return result;
+  }
+
+  // Wispr's API wants 16 kHz WAV; this also suits Sarvam.
+  async function toWav16k(blob) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    ctx.close();
+    const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+    const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+    const pcm = (await off.startRendering()).getChannelData(0);
+    const buf = new ArrayBuffer(44 + pcm.length * 2);
+    const dv = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 16000, true);
+    dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) { const s = Math.max(-1, Math.min(1, pcm[i])); dv.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  // after the app reads something back, listen briefly for "haan / nahi / 430"
+  let autoSession = null;
+  async function autoListen() {
+    if (!SR || app.config.stt !== 'browser' || app.listening || !app.ctx) return;
+    try {
+      const ctxAtStart = app.ctx;
+      setMicState('listening');
+      autoSession = await startListening((p) => setLive(p), { auto: true });
+      const timer = setTimeout(() => autoSession && autoSession.stop(), 6000);
+      await autoSession.ended;
+      clearTimeout(timer);
+      const { transcript, blob } = await autoSession.stop();
+      autoSession = null;
+      setMicState('idle');
+      if (transcript && app.ctx === ctxAtStart) handleUtterance(transcript, blob);
+    } catch (e) { autoSession = null; setMicState('idle'); }
+  }
+  function cancelAutoListen() { if (autoSession) { const s = autoSession; autoSession = null; s.stop().catch(() => {}); } }
+
+  // ---------------------------------------------------------------------------
+  // The conversation: every utterance goes through here
+  // ---------------------------------------------------------------------------
+  async function handleUtterance(text, blob) {
+    stopCountdown();
+    setLive(text);
+    const ctx = app.ctx;
+    if (!text || !text.trim()) return sayAndShowError(t('not_clear'));
+
+    // a card is waiting for an answer
+    if (ctx) {
+      if (ctx.type === 'phone') return phoneUtterance(text);
+      const r = P.parse(text, { customers: customers() });
+      if (r.isConfirm && !r.isDeny) return confirmCtx();
+      if (ctx.type === 'choose') {
+        const pick = P.pickCandidate(text, ctx.candidates);
+        if (pick) { ctx.base.customer = { id: pick.id, name: pick.name, score: 1 }; return showEntryCard(ctx.base, { picked: true }); }
+        if (r.isDeny) return cancelCtx();
+      }
+      if (ctx.type === 'entry' || ctx.type === 'newcust') {
+        const corr = P.parseCorrection(text, customers());
+        if (corr && !corr.cancel) return applyCorrection(corr);
+        if (r.isDeny) return cancelCtx();
+        if (ctx.type === 'entry' && ctx.data.amount == null && r.amount != null && !r.customer && !r.newName) {
+          ctx.data.amount = r.amount; return showEntryCard(ctx.data, { picked: true });
+        }
+      }
+      if (r.isDeny) return cancelCtx();
+      // anything else: treat as a fresh command
+    }
+    app.ctx = null;
+    let r = P.parse(text, { customers: customers() });
+
+    // the AI parser (if a key is set) only runs when the rules are unsure
+    if (app.config.llm && r.confidence < 0.85 && r.intent !== 'add_phone') {
+      try {
+        setLive(text + '  · ' + t('thinking'));
+        const { result } = await post('/api/parse', { text });
+        r = mergeLlm(r, result);
+      } catch (e) { /* keep rule result */ }
+    }
+    r.blob = blob;
+    r.audioPromise = blob && blob.size > 1500 ? uploadAudio(blob) : null;
+    await runIntent(r);
+  }
+
+  function mergeLlm(r, llm) {
+    if (!llm || !llm.intent || llm.intent === 'unknown') return r;
+    const out = Object.assign({}, r, { intent: llm.intent });
+    if (llm.amount != null && !isNaN(llm.amount)) out.amount = Number(llm.amount);
+    if (Array.isArray(llm.items) && llm.items.length) out.items = llm.items;
+    if (llm.phone) { const v = P.validatePhone(llm.phone); out.phoneCheck = v; out.phone = v.ok ? v.phone : null; }
+    if (llm.customer_name && !r.customer) {
+      const m = P.matchCustomer(String(llm.customer_name).split(/\s+/), customers());
+      if (m.best) { out.customer = { id: m.best.customer.id, name: m.best.customer.display_name, score: m.best.score }; out.flags = Object.assign({}, r.flags, { newCustomer: false, ambiguous: false }); out.newName = null; }
+      else if (m.ambiguous) { out.candidates = m.candidates.map((s) => ({ id: s.customer.id, name: s.customer.display_name })); out.flags = Object.assign({}, r.flags, { ambiguous: true }); }
+      else { out.newName = llm.customer_name; out.flags = Object.assign({}, r.flags, { newCustomer: true }); }
+    }
+    out.confidence = Math.min(0.8, Math.max(r.confidence, 0.6));   // AI help still needs a "haan"
+    return out;
+  }
+
+  async function uploadAudio(blob) {
+    try {
+      const res = await fetch('/api/audio', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
+      if (!res.ok) return null;
+      return (await res.json()).audio_id;
+    } catch (e) { return null; }
+  }
+
+  async function runIntent(r) {
+    const st = app.state;
+    switch (r.intent) {
+      case 'credit':
+      case 'payment':
+        app.failures = 0;
+        if (r.flags.ambiguous) return showChooseCard(r);
+        if (r.flags.newCustomer) return showNewCustomerCard(r);
+        if (!r.customer) { app.ctx = { type: 'entry', data: r }; return showAsk(t('ask_customer')); }
+        return showEntryCard(r);
+      case 'balance_query': {
+        const c = r.customer && customerById(r.customer.id);
+        if (!c) return r.flags.ambiguous ? showChooseCard(Object.assign(r, { intent: 'balance_query' })) : sayAndShowError(t('ask_customer'));
+        return showBalance(c);
+      }
+      case 'reminder': {
+        const c = r.customer && customerById(r.customer.id);
+        if (!c) return r.flags.ambiguous ? showChooseCard(Object.assign(r, { intent: 'reminder' })) : sayAndShowError(t('ask_customer'));
+        return sendReminder(c);
+      }
+      case 'add_phone': {
+        if (r.flags.newCustomer && r.newName) {
+          const c = await createCustomer(r.newName);
+          return startPhoneCapture(c, r.phone);
+        }
+        const c = r.customer && customerById(r.customer.id);
+        if (!c) return r.flags.ambiguous ? showChooseCard(Object.assign(r, { intent: 'add_phone' })) : sayAndShowError(t('ask_customer'));
+        return startPhoneCapture(c, r.phone, r.phoneCheck);
+      }
+      case 'today_total':
+        return showInfo(t('today_is', { credit: rupees(st.today.credit), paid: rupees(st.today.payment) }));
+      case 'top_dues': {
+        const top = st.customers.filter((c) => c.balance > 0).slice(0, 3).map((c) => c.display_name + ' ' + rupees(c.balance)).join(', ');
+        return showInfo(t('top_is', { list: top || '—' }));
+      }
+      case 'summary': {
+        const top = st.customers.filter((c) => c.balance > 0).slice(0, 3).map((c) => c.display_name + ' ' + rupees(c.balance)).join(', ');
+        return showInfo(t('summary_is', { count: st.today.count, credit: rupees(st.today.credit), paid: rupees(st.today.payment), due: rupees(st.total_due) }) + (top ? ' ' + t('top_is', { list: top }) : ''));
+      }
+      case 'undo': {
+        const last = st.entries[0];
+        if (!last) return showInfo(t('nothing_undo'));
+        app.ctx = { type: 'undo', entry: last };
+        const c = customerById(last.customer_id);
+        const msg = t('undo_q', { name: nameOf(c), amount: rupees(last.amount) });
+        renderStage(`<div class="card warn"><div class="kicker">↩︎</div><div class="msg">${esc(msg)}</div>
+          <div class="actions"><button class="btn yes" data-act="confirm">${t('yes')}</button><button class="btn no" data-act="cancel">${t('no')}</button></div></div>`);
+        await speak(msg); return autoListen();
+      }
+      default:
+        app.failures++;
+        return sayAndShowError(app.failures >= 2 ? t('not_understood') : t('not_clear'), app.failures >= 2);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cards
+  // ---------------------------------------------------------------------------
+  function itemsText(items) {
+    return (items || []).filter((i) => i.name || i.unit).map((i) => [i.qty, i.unit, i.name].filter((x) => x !== '' && x != null).join(' ')).join(', ');
+  }
+
+  async function showEntryCard(r, opts) {
+    opts = opts || {};
+    const c = customerById(r.customer.id);
+    app.ctx = { type: 'entry', data: r };
+    if (r.amount == null) {
+      renderStage(entryCardHtml(r, c, null));
+      await speak(nameOf(c) + '. ' + t('ask_amount'));
+      return autoListen();
+    }
+    // sanity check: much bigger than this customer's usual credit
+    const unusual = r.intent === 'credit' && c && c.credit_count >= 3 && r.amount > 5 * Math.max(c.avg_credit, 50);
+    const auto = !unusual && !opts.picked && r.confidence >= 0.85;
+    let line = t(r.intent === 'payment' ? 'readback_payment' : 'readback_credit', { name: nameOf(c), amount: spokenAmount(r.amount) });
+    if (unusual) line = t('big_amount', { name: nameOf(c), digits: P.speakDigits(String(Math.round(r.amount)), uiLang()) });
+    renderStage(entryCardHtml(r, c, unusual ? line : null, auto));
+    await speak(line);
+    if (app.ctx && app.ctx.data === r) {
+      if (auto) startCountdown(4000);
+      autoListen();
+    }
+  }
+
+  function entryCardHtml(r, c, alert, auto) {
+    const kind = r.intent === 'payment' ? 'payment' : 'credit';
+    return `<div class="card ${kind}">
+      <div class="kicker">${kind === 'payment' ? '⬇ ' + t('payment') : '⬆ ' + t('credit')}</div>
+      <div class="who">${esc(nameOf(c))}${c && c.balance > 0 ? ` <span class="badge orange">${rupees(c.balance)} baaki</span>` : ''}</div>
+      <div class="amount">${r.amount == null ? '₹ ?' : rupees(r.amount)}</div>
+      ${itemsText(r.items) ? `<div class="items">🛒 ${esc(itemsText(r.items))}</div>` : ''}
+      ${alert ? `<div class="alert">⚠️ ${esc(alert)}</div>` : ''}
+      ${r.text ? `<div class="heard">${t('heard')}: “${esc(r.text)}”</div>` : ''}
+      ${auto ? `<div class="countdown"><div id="cdbar"></div></div><div class="countdown-label" id="cdlabel"></div>` : ''}
+      <div class="actions">
+        <button class="btn yes" data-act="confirm" ${r.amount == null ? 'disabled' : ''}>${t('yes')}</button>
+        <button class="btn no" data-act="cancel">${t('no')}</button>
+        <button class="btn ghost" data-act="keypad-amount">${t('edit')}</button>
+      </div></div>`;
+  }
+
+  async function showChooseCard(r) {
+    app.ctx = { type: 'choose', candidates: r.candidates, base: r };
+    const names = r.candidates.map((c) => c.name);
+    const q = t('which', { a: names[0], b: names[1] || '' });
+    renderStage(`<div class="card warn"><div class="kicker">${t('which_title')}</div><div class="msg">${esc(q)}</div>
+      ${r.amount != null ? `<div class="amount" style="font-size:32px">${rupees(r.amount)}</div>` : ''}
+      <div class="actions">${r.candidates.map((c) => `<button class="btn primary" data-act="pick" data-id="${esc(c.id)}">${esc(c.name)}</button>`).join('')}
+      <button class="btn ghost" data-act="cancel">${t('no')}</button></div></div>`);
+    await speak(q); autoListen();
+  }
+
+  async function showNewCustomerCard(r) {
+    app.ctx = { type: 'newcust', data: r };
+    const q = t('new_customer', { name: r.newName });
+    renderStage(`<div class="card warn"><div class="kicker">✨ ${t('new_customer_title')}</div>
+      <div class="who">${esc(r.newName)}</div>${r.amount != null ? `<div class="amount" style="font-size:34px;color:var(--credit)">${rupees(r.amount)} ${r.intent === 'payment' ? t('payment') : t('credit')}</div>` : ''}
+      ${r.text ? `<div class="heard">${t('heard')}: “${esc(r.text)}”</div>` : ''}
+      <div class="actions"><button class="btn yes" data-act="confirm">${t('yes')}</button><button class="btn no" data-act="cancel">${t('no')}</button></div></div>`);
+    await speak(q); autoListen();
+  }
+
+  async function showAsk(q) {
+    renderStage(`<div class="card warn"><div class="msg">${esc(q)}</div><div class="actions"><button class="btn ghost" data-act="cancel">${t('no')}</button></div></div>`);
+    await speak(q); autoListen();
+  }
+
+  async function showInfo(msg, extraHtml) {
+    app.ctx = null;
+    renderStage(`<div class="card"><div class="msg">${esc(msg)}</div>${extraHtml || ''}</div>`);
+    await speak(msg);
+  }
+
+  async function showBalance(c) {
+    const msg = c.balance > 0 ? t('balance_is', { name: c.display_name, balance: spokenAmount(c.balance) }) : t('balance_clear', { name: c.display_name });
+    app.ctx = null;
+    renderStage(`<div class="card ${c.balance > 0 ? 'credit' : 'payment'}"><div class="who">${esc(c.display_name)}</div>
+      <div class="amount">${rupees(c.balance)}</div>${c.overdue ? `<span class="badge red">${c.due_days} ${t('days')}</span>` : ''}
+      <div class="actions"><button class="btn primary" data-act="remind" data-id="${c.id}">${t('remind')}</button>
+      <button class="btn ghost" data-act="open-customer" data-id="${c.id}">${t('history')}</button></div></div>`);
+    await speak(msg);
+  }
+
+  async function sayAndShowError(msg, showType) {
+    renderStage(`<div class="card warn"><div class="msg">🙏 ${esc(msg)}</div></div>`);
+    if (showType) { const inp = $('#typeInput'); if (inp) inp.focus(); }
+    await speak(msg);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Confirm / cancel / correct
+  // ---------------------------------------------------------------------------
+  async function confirmCtx() {
+    stopCountdown(); cancelAutoListen();
+    const ctx = app.ctx;
+    if (!ctx) return;
+    if (ctx.type === 'entry') return saveEntry(ctx.data);
+    if (ctx.type === 'newcust') {
+      const r = ctx.data;
+      const c = await createCustomer(r.newName);
+      r.customer = { id: c.id, name: c.display_name, score: 1 };
+      app.ctx = null;
+      if (r.amount != null) await saveEntry(r, { silent: true });
+      return askLinkPhone(c);
+    }
+    if (ctx.type === 'undo') {
+      await api('/api/entries/' + ctx.entry.id, { method: 'DELETE' });
+      app.ctx = null; await refresh(); return showInfo(t('undone'));
+    }
+    if (ctx.type === 'choose') return;
+    if (ctx.type === 'dup') return mergeDuplicate();
+  }
+  async function cancelCtx() {
+    stopCountdown(); cancelAutoListen();
+    app.ctx = null;
+    renderStage(hintHtml());
+    await speak(t('cancelled'));
+  }
+  async function applyCorrection(corr) {
+    const ctx = app.ctx;
+    const r = ctx.data;
+    if (corr.amount != null) r.amount = corr.amount;
+    if (corr.customer) { r.customer = Object.assign({ score: 1 }, corr.customer); r.flags.newCustomer = false; r.newName = null; }
+    if (corr.candidates) { r.candidates = corr.candidates; r.flags.ambiguous = true; return showChooseCard(r); }
+    if (corr.newName) { r.newName = corr.newName; r.customer = null; r.flags.newCustomer = true; return showNewCustomerCard(r); }
+    if (!r.customer && r.newName) return showNewCustomerCard(r);
+    return showEntryCard(r, { picked: true });
+  }
+
+  async function createCustomer(name, extra) {
+    const res = await post('/api/customers', Object.assign({ display_name: name, english_name: P.transliterate(name) }, extra || {}));
+    app.state = res.state;
+    return res.customer;
+  }
+
+  async function saveEntry(r, opts) {
+    opts = opts || {};
+    const audioId = r.audioPromise ? await Promise.race([r.audioPromise, new Promise((res) => setTimeout(() => res(null), 2500))]) : null;
+    const payload = {
+      client_id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      customer_id: r.customer.id, intent: r.intent, amount: r.amount, items: r.items || [],
+      transcript: r.text || '', confidence: r.confidence, audio_id: audioId, created_at: new Date().toISOString()
+    };
+    app.ctx = null;
+    try {
+      const res = await post('/api/entries', payload);
+      app.state = res.state;
+      render();
+      const c = res.customer;
+      const msg = t('saved_bal', { name: c.display_name, balance: spokenAmount(Math.max(0, c.balance)) });
+      if (!opts.silent) {
+        const receiptBtn = c.receipts_on && c.phone ? `<div class="actions"><button class="btn small primary" data-act="receipt" data-id="${c.id}" data-entry="${res.entry.id}">📲 Receipt</button></div>` : '';
+        renderStage(`<div class="card payment"><div class="msg">✅ ${esc(msg)}</div>${receiptBtn}</div>`);
+        speak(msg);
+        const v = stageVersion;
+        setTimeout(() => { if (!app.ctx && stageVersion === v) renderStage(hintHtml()); }, 6000);
+      }
+    } catch (e) {
+      if (e.status) { toast(String(e.message)); return; }
+      app.queue.push(payload); saveQueue();          // offline: keep it, send later
+      renderStage(`<div class="card warn"><div class="msg">📶 ${esc(t('offline_saved'))}</div></div>`);
+      renderOfflineBar();
+      speak(t('offline_saved'));
+    }
+  }
+
+  // 4-second rush-hour auto save
+  function startCountdown(ms) {
+    stopCountdown();
+    const bar = $('#cdbar'), label = $('#cdlabel');
+    if (!bar) return;
+    const end = Date.now() + ms;
+    bar.style.transitionDuration = '0ms'; bar.style.width = '100%';
+    requestAnimationFrame(() => { bar.style.transitionDuration = ms + 'ms'; bar.style.width = '0%'; });
+    const tick = () => { if (label) label.textContent = Math.max(0, Math.ceil((end - Date.now()) / 1000)) + ' ' + t('saving_in'); };
+    tick();
+    app.countdown = { iv: setInterval(tick, 250), to: setTimeout(() => { stopCountdown(); cancelAutoListen(); confirmCtx(); }, ms) };
+  }
+  function stopCountdown() {
+    if (!app.countdown) return;
+    clearInterval(app.countdown.iv); clearTimeout(app.countdown.to); app.countdown = null;
+    const bar = $('#cdbar'); if (bar) { bar.parentElement.remove(); }
+    const label = $('#cdlabel'); if (label) label.remove();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phone numbers: contacts, voice (two halves), keypad, duplicates
+  // ---------------------------------------------------------------------------
+  const hasContactPicker = () => 'contacts' in navigator && 'select' in navigator.contacts;
+
+  async function askLinkPhone(c) {
+    app.ctx = { type: 'link', customer: c };
+    const msg = t('link_phone', { name: c.display_name });
+    renderStage(`<div class="card warn"><div class="kicker">📱 ${t('link_title')}</div><div class="msg">${esc(msg)}</div>
+      <div class="actions">
+        ${hasContactPicker() ? `<button class="btn primary" data-act="contact" data-id="${c.id}">${t('from_contact')}</button>` : ''}
+        <button class="btn primary" data-act="speak-number" data-id="${c.id}">${t('speak_number')}</button>
+        <button class="btn ghost" data-act="keypad-phone" data-id="${c.id}">${t('type_number')}</button>
+        <button class="btn ghost" data-act="later">${t('later')}</button>
+      </div></div>`);
+    await speak(msg);
+  }
+
+  async function pickContact(c) {
+    try {
+      const [contact] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+      if (!contact || !contact.tel || !contact.tel.length) return;
+      const v = P.validatePhone(contact.tel[0]);
+      if (!v.ok) return startPhoneCapture(c, null, v);
+      if (contact.name && contact.name[0] && P.canonical(contact.name[0]) !== P.canonical(c.display_name)) {
+        await post('/api/customers/' + c.id, { add_alias: contact.name[0] }, 'PATCH').catch(() => {});
+      }
+      return savePhone(c, v.phone, 'contact');
+    } catch (e) { /* user closed the picker */ }
+  }
+
+  async function startPhoneCapture(c, digits, check, selfSpeak) {
+    app.ctx = { type: 'phone', customer: c, phone: null, failures: 0, selfSpeak: !!selfSpeak, half: null };
+    if (digits) return showPhoneCheck(digits);
+    if (check && !check.ok && check.error !== 'none') { app.ctx.failures = 1; return phoneProblem(check); }
+    const msg = selfSpeak ? t('customer_speaks_msg') : t('say_number', { name: c.display_name });
+    renderPhoneCard('', msg);
+    await speak(msg);
+    autoListen();
+  }
+
+  function renderPhoneCard(digits, msg, ok) {
+    const d = digits || '';
+    const shown = d.length === 10 ? `${d.slice(0, 5)}<span class="sep">·</span>${d.slice(5)}` : (d || '— — — — —');
+    renderStage(`<div class="card ${ok ? 'payment' : 'warn'}"><div class="kicker">📱 ${esc(app.ctx.customer.display_name)}</div>
+      <div class="big-digits">${shown}</div><div class="msg">${esc(msg)}</div>
+      <div class="actions">
+        ${ok ? `<button class="btn yes" data-act="confirm">${t('yes')}</button>
+        <button class="btn ghost small" data-act="half" data-half="first">${t('first_wrong')}</button>
+        <button class="btn ghost small" data-act="half" data-half="second">${t('second_wrong')}</button>` : ''}
+        <button class="btn ghost small" data-act="self-speak">${t('customer_speaks')}</button>
+        <button class="btn ghost small" data-act="keypad-phone" data-id="${app.ctx.customer.id}">${t('type_number')}</button>
+        <button class="btn no small" data-act="cancel">${t('no')}</button>
+      </div></div>`);
+  }
+
+  async function showPhoneCheck(digits) {
+    const v = P.validatePhone(digits);
+    if (!v.ok) { app.ctx.failures++; return phoneProblem(v); }
+    app.ctx.phone = v.phone;
+    app.ctx.half = null;
+    renderPhoneCard(v.phone, uiLang() === 'en' ? 'Is this number correct?' : 'Number sahi hai?', true);
+    // read back in two halves, digit by digit
+    await speak(P.speakDigits(v.first, uiLang()) + '. ' + P.speakDigits(v.second, uiLang()) + '. ' + (uiLang() === 'en' ? 'Correct?' : 'Sahi?'));
+    autoListen();
+  }
+
+  async function phoneProblem(v) {
+    const ctx = app.ctx;
+    if (ctx.failures >= 2) {      // two tries failed: keypad with what we heard
+      renderPhoneCard(v.phone, v.message);
+      return openKeypad('phone', v.phone || '', (val) => savePhoneFromKeypad(ctx.customer, val));
+    }
+    renderPhoneCard(v.phone, v.message);
+    await speak(v.message);
+    autoListen();
+  }
+
+  async function phoneUtterance(text) {
+    const ctx = app.ctx;
+    const r = P.parse(text, { customers: customers() });
+    if (ctx.phone && r.isConfirm && !r.isDeny) return savePhone(ctx.customer, ctx.phone, ctx.selfSpeak ? 'voice-customer' : 'voice');
+    // "pehla hissa 98756" or answer after tapping a half button
+    if (ctx.phone) {
+      const half = P.parseHalfCorrection(text, ctx.phone);
+      if (half) return showPhoneCheck(half.phone);
+      if (ctx.half) {
+        const five = P.extractPhoneDigits(text);
+        if (five.length === 5) return showPhoneCheck(ctx.half === 'first' ? five + ctx.phone.slice(5) : ctx.phone.slice(0, 5) + five);
+      }
+    }
+    const digits = P.extractPhoneDigits(text);
+    if (digits.length >= 5) return showPhoneCheck(digits);
+    if (r.isDeny) {
+      if (ctx.phone) return askHalf(null);
+      return cancelCtx();
+    }
+    ctx.failures++;
+    return phoneProblem(P.validatePhone(digits));
+  }
+
+  async function askHalf(which) {
+    const ctx = app.ctx;
+    ctx.half = which || 'first';
+    const msg = which ? t('say_half', { half: which === 'first' ? t('half_first') : t('half_second') }) : (uiLang() === 'en' ? 'Which half is wrong? Say: first half or last half, with the digits.' : 'Kaunsa hissa galat hai? Boliye: pehla hissa ya aakhri hissa, aur ank.');
+    renderPhoneCard(ctx.phone, msg, true);
+    await speak(msg);
+    autoListen();
+  }
+
+  async function savePhone(c, phone, source, force) {
+    try {
+      const res = await post('/api/customers/' + c.id, { phone, phone_source: source, force: !!force }, 'PATCH');
+      app.state = res.state;
+      app.ctx = null;
+      render();
+      const msg = t('phone_saved', { name: c.display_name });
+      renderStage(`<div class="card payment"><div class="msg">✅ ${esc(msg)}</div><div class="big-digits">${phone.slice(0, 5)}<span class="sep">·</span>${phone.slice(5)}</div>
+        <div class="actions"><button class="btn primary" data-act="welcome" data-id="${c.id}">💬 ${t('welcome_wa')}</button></div></div>`);
+      await speak(msg);
+    } catch (e) {
+      if (e.status === 409 && e.body && e.body.duplicate) {
+        const other = e.body.duplicate;
+        app.ctx = { type: 'dup', customer: c, other, phone, source };
+        const msg = t('dup_phone', { other: other.name });
+        renderStage(`<div class="card warn"><div class="kicker">⚠️</div><div class="msg">${esc(msg)}</div>
+          <div class="actions"><button class="btn yes" data-act="confirm">${t('same_customer')}</button>
+          <button class="btn ghost" data-act="dup-different">${t('different')}</button></div></div>`);
+        await speak(msg); return autoListen();
+      }
+      toast(e.message);
+    }
+  }
+  async function mergeDuplicate() {
+    const ctx = app.ctx;
+    const res = await post('/api/customers/' + ctx.other.id + '/merge', { from_id: ctx.customer.id });
+    app.state = res.state; app.ctx = null; render();
+    await showInfo(t('merged'));
+  }
+  function savePhoneFromKeypad(c, val) {
+    const v = P.validatePhone(val);
+    if (!v.ok) { toast(v.message); return false; }
+    savePhone(c, v.phone, 'keypad');
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // WhatsApp: reminders, receipts, welcome
+  // ---------------------------------------------------------------------------
+  function upiLink(amount) {
+    const s = app.state.shop;
+    if (!s.upi_id) return '';
+    return `upi://pay?pa=${encodeURIComponent(s.upi_id)}&pn=${encodeURIComponent(s.name)}&am=${Math.max(0, Math.round(amount))}&cu=INR`;
+  }
+  function openWhatsApp(phone, text) {
+    window.open('https://wa.me/91' + phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  }
+  function recentCredits(c, n) {
+    return app.state.entries.filter((e) => e.customer_id === c.id && e.intent === 'credit').slice(0, n);
+  }
+  async function sendReminder(c) {
+    if (!c.phone) { toast(t('no_phone', { name: c.display_name })); await speak(t('no_phone', { name: c.display_name })); return askLinkPhone(c); }
+    const shop = app.state.shop;
+    const en = c.language && !['hi', 'mr'].includes(c.language);
+    const fmt = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    const lines = recentCredits(c, 3).map((e) => `• ${fmt(e.created_at)}: ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}`).join('\n');
+    const upi = upiLink(c.balance);
+    const text = en
+      ? `Hello ${c.display_name} 🙏\nThis is a gentle reminder from ${shop.name}. Your balance is ${rupees(c.balance)}.\n${lines}\n${upi ? 'Pay by UPI: ' + upi + '\n' : ''}Thank you!`
+      : `Namaste ${c.display_name} ji 🙏\n${shop.name} mein aapka ${rupees(c.balance)} baaki hai.\n${lines}\n${upi ? 'UPI se bhejein: ' + upi + '\n' : ''}Dhanyavaad!`;
+    openWhatsApp(c.phone, text);
+    await showInfo(t('remind_open'));
+  }
+  function sendReceipt(c, entryId) {
+    const e = app.state.entries.find((x) => x.id === entryId);
+    if (!e || !c.phone) return;
+    const text = `${app.state.shop.name}: ${e.intent === 'payment' ? 'Jama' : 'Udhaar'} ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}. Kul baaki: ${rupees(c.balance)}. 🙏`;
+    openWhatsApp(c.phone, text);
+  }
+  function sendWelcome(c) {
+    const text = `Namaste ${c.display_name} ji 🙏 ${app.state.shop.name} mein aapka khata Bol-Khata par shuru hua. Har udhaar aur jama ka hisaab aapko yahan milega.`;
+    openWhatsApp(c.phone, text);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Keypad (fallback for amount and phone)
+  // ---------------------------------------------------------------------------
+  function openKeypad(kind, initial, onDone) {
+    let val = String(initial || '');
+    const ov = $('#overlay');
+    const draw = () => {
+      const shown = kind === 'phone' && val.length > 5 ? val.slice(0, 5) + ' ' + val.slice(5) : val;
+      ov.innerHTML = `<div class="sheet"><h2>${kind === 'phone' ? t('keypad_phone') : t('keypad_amount')}</h2>
+        <div class="keypad-display">${kind === 'amount' && val ? '₹' : ''}${esc(shown) || '&nbsp;'}</div>
+        <div class="keypad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'].map((k) => `<button class="key" data-k="${k}">${k}</button>`).join('')}</div>
+        <div class="actions"><button class="btn ghost" data-k="close">${t('no')}</button></div></div>`;
+    };
+    draw();
+    ov.classList.remove('hidden');
+    ov.onclick = (ev) => {
+      const k = ev.target.closest('[data-k]');
+      if (!k) { if (ev.target === ov) close(); return; }
+      const key = k.dataset.k;
+      if (key === 'close') return close();
+      if (key === '⌫') val = val.slice(0, -1);
+      else if (key === '✓') { if (onDone(val) !== false) close(); return; }
+      else if (val.length < (kind === 'phone' ? 10 : 7)) val += key;
+      draw();
+    };
+    function close() { ov.classList.add('hidden'); ov.innerHTML = ''; ov.onclick = null; }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rendering
+  // ---------------------------------------------------------------------------
+  function setLive(text) { const el = $('#live'); if (el) el.textContent = text || ''; }
+  function setMicState(s) {
+    app.listening = s === 'listening';
+    const m = $('#mic'), l = $('#micLabel');
+    if (!m) return;
+    m.classList.toggle('listening', s === 'listening');
+    m.classList.toggle('busy', s === 'busy');
+    if (l) l.textContent = s === 'listening' ? t('listening') : s === 'busy' ? t('thinking') : t('hold');
+  }
+  let stageVersion = 0;
+  function renderStage(html) { stageVersion++; const st = $('#stage'); if (st) st.innerHTML = html; }
+  function hintHtml() {
+    const ex = uiLang() === 'en'
+      ? ['Rakesh Sharma 340 credit', 'Verma ji paid 500', 'How much does Abdul owe', 'Pinky number 98765 43210']
+      : ['Sharma ji, do kilo cheeni, saadhe teen sau udhaar', 'Verma ji ne paanch sau diye', 'Abdul bhai ka kitna baaki hai', 'Pinky ka number 98765 43210 save karo', 'Guddu 60 udhaar', 'Aaj ka hisaab'];
+    return `<div class="hint"><h2>${t('hint_title')}</h2><div>${t('hint_sub')}</div>
+      <div class="examples">${ex.map((e) => `<button class="example" data-act="example" data-text="${esc(e)}">“${esc(e)}”</button>`).join('')}</div></div>`;
+  }
+  function renderOfflineBar() {
+    const el = $('#offlineBar');
+    if (el) el.innerHTML = app.queue.length ? `<div class="offline-bar">📶 ${esc(t('offline_bar', { n: app.queue.length }))}</div>` : '';
+  }
+  function renderEngineChip() {
+    const chip = $('#engineChip');
+    if (!chip) return;
+    const name = app.config.stt === 'wispr' ? 'Wispr Flow' : app.config.stt === 'sarvam' ? 'Sarvam AI' : 'Browser';
+    chip.textContent = '🎙 ' + name + (app.config.llm ? ' + AI' : '');
+  }
+
+  function render() {
+    if (!app.state) return;
+    $('#shopName').textContent = app.state.shop.name;
+    document.documentElement.lang = uiLang();
+    document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === app.tab));
+    renderEngineChip();
+    if (app.tab === 'home') renderHome();
+    else if (app.tab === 'customers') app.detailId ? renderDetail(app.detailId) : renderCustomers();
+    else renderSettings();
+  }
+
+  function renderHome() {
+    const v = $('#view');
+    const st = app.state;
+    if (!$('#stage')) {
+      v.innerHTML = `<div id="offlineBar"></div>
+        <div class="totals">
+          <div class="total credit"><div class="label">${t('today_credit')}</div><div class="value" id="tCredit"></div></div>
+          <div class="total pay"><div class="label">${t('today_paid')}</div><div class="value" id="tPaid"></div></div>
+          <div class="total"><div class="label">${t('total_due')}</div><div class="value" id="tDue"></div></div>
+        </div>
+        <section class="stage" id="stage">${hintHtml()}</section>
+        <div class="mic-wrap">
+          <button class="mic" id="mic" aria-label="${t('hold')}">🎙️</button>
+          <div class="mic-label" id="micLabel">${t('hold')}</div>
+          <div class="live" id="live"></div>
+        </div>
+        ${canListen() ? '' : `<div class="note" style="text-align:center">${t('no_mic')}</div>`}
+        <form class="typebox" id="typeForm"><input id="typeInput" autocomplete="off" placeholder="${t('type_placeholder')}"><button class="btn primary small" type="submit">${t('send')}</button></form>
+        <h3 class="section">${t('history')}</h3><div class="list" id="recent"></div>`;
+      bindMic();
+      $('#typeForm').onsubmit = (e) => { e.preventDefault(); const val = $('#typeInput').value; $('#typeInput').value = ''; handleUtterance(val, null); };
+    }
+    $('#tCredit').textContent = rupees(st.today.credit);
+    $('#tPaid').textContent = rupees(st.today.payment);
+    $('#tDue').textContent = rupees(st.total_due);
+    $('#recent').innerHTML = st.entries.slice(0, 8).map(entryRow).join('') || '<div class="row"><div class="sub">—</div></div>';
+    renderOfflineBar();
+  }
+
+  function entryRow(e) {
+    const c = customerById(e.customer_id);
+    const when = new Date(e.created_at);
+    const time = when.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ' ' + when.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+    return `<div class="row">
+      <div class="avatar">${esc((nameOf(c) || '?').charAt(0))}</div>
+      <div class="main"><div class="title">${esc(nameOf(c))}</div><div class="sub">${esc(time)}${e.transcript ? ' · “' + esc(e.transcript) + '”' : ''}</div></div>
+      ${e.audio_id ? `<button class="play" data-act="play" data-audio="${esc(e.audio_id)}" title="${t('play')}">▶</button>` : ''}
+      <div class="amt ${e.intent === 'payment' ? 'clear' : 'due'}">${e.intent === 'payment' ? '−' : '+'}${rupees(e.amount)}</div></div>`;
+  }
+
+  function renderCustomers() {
+    const v = $('#view');
+    v.innerHTML = `<h2>${t('customers_title')}</h2><input class="search" id="search" placeholder="${t('search')}"><div class="list" id="clist"></div>`;
+    const draw = (q) => {
+      let list = customers();
+      if (q) list = list.map((c) => ({ c, s: P.matchCustomer(q.split(/\s+/), [c]).candidates.length ? 1 : (c.display_name + ' ' + c.english_name).toLowerCase().includes(q.toLowerCase()) ? 1 : 0 })).filter((x) => x.s).map((x) => x.c);
+      $('#clist').innerHTML = list.map((c) => `<button class="row" data-act="open-customer" data-id="${c.id}">
+        <div class="avatar">${esc(c.display_name.charAt(0))}</div>
+        <div class="main"><div class="title">${esc(c.display_name)}${c.overdue ? ` <span class="badge red">${c.due_days} ${t('days')}</span>` : ''}</div>
+        <div class="sub">${c.phone ? '📱 ' + c.phone.slice(0, 5) + ' ' + c.phone.slice(5) : '📵 ' + t('no_number')}${c.aliases && c.aliases.length ? ' · ' + esc(c.aliases.join(', ')) : ''}</div></div>
+        <div class="amt ${c.balance > 0 ? 'due' : 'clear'}">${rupees(c.balance)}</div></button>`).join('') || '<div class="row"><div class="sub">—</div></div>';
+    };
+    draw('');
+    $('#search').oninput = (e) => draw(e.target.value.trim());
+  }
+
+  function renderDetail(cid) {
+    const c = customerById(cid);
+    if (!c) { app.detailId = null; return renderCustomers(); }
+    const entries = app.state.entries.filter((e) => e.customer_id === c.id);
+    $('#view').innerHTML = `<button class="back" data-act="back">${t('back')}</button>
+      <div class="detail-head"><div class="name">${esc(c.display_name)}</div>
+        <div class="sub">${c.aliases && c.aliases.length ? esc(c.aliases.join(', ')) : ''}</div>
+        <div class="balance ${c.balance > 0 ? 'amt due' : 'amt clear'}" style="text-align:left">${rupees(c.balance)}</div>
+        ${c.overdue ? `<span class="badge red">${c.due_days} ${t('days')}</span>` : ''}
+        <div class="sub" style="margin-top:6px">${c.phone ? '📱 ' + c.phone.slice(0, 5) + ' ' + c.phone.slice(5) : '📵 ' + t('no_number')}</div>
+        <div class="actions">
+          <button class="btn primary" data-act="remind" data-id="${c.id}">${t('remind')}</button>
+          <button class="btn ghost" data-act="link-phone" data-id="${c.id}">${c.phone ? t('change_number') : t('add_number')}</button>
+        </div>
+        <label class="note" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="receipts" ${c.receipts_on ? 'checked' : ''}> ${t('receipts')}</label>
+      </div>
+      <h3 class="section">${t('history')}</h3><div class="list">${entries.map(entryRow).join('') || '<div class="row"><div class="sub">—</div></div>'}</div>`;
+    $('#receipts').onchange = async (e) => { const res = await post('/api/customers/' + c.id, { receipts_on: e.target.checked }, 'PATCH'); app.state = res.state; };
+  }
+
+  function renderSettings() {
+    const s = app.state.shop;
+    const k = app.config.keys || {};
+    $('#view').innerHTML = `<h2>${t('shop_settings')}</h2><form class="form" id="shopForm">
+      <label>${t('shop_name')}</label><input name="name" value="${esc(s.name)}">
+      <label>${t('upi')}</label><input name="upi_id" value="${esc(s.upi_id || '')}" placeholder="dukaan@upi">
+      <label>${t('language')}</label><select name="language">${LANGS.map((l) => `<option value="${l.code}" ${s.language === l.code ? 'selected' : ''} ${l.needsKey && !k.sarvam ? 'disabled' : ''}>${l.label} — ${l.sub}${l.needsKey && !k.sarvam ? ' (' + t('needs_key') + ')' : ''}</option>`).join('')}</select>
+      <div class="actions"><button class="btn primary" type="submit">${t('save')}</button></div></form>
+      <h3 class="section">${t('engine_title')}</h3>
+      <div class="engine">
+        <div>🎙 Speech-to-text: <b>${app.config.stt === 'wispr' ? 'Wispr Flow API' : app.config.stt === 'sarvam' ? 'Sarvam Saaras' : 'Browser (Chrome)'}</b></div>
+        <div>🔊 Voice: <b>${app.config.tts === 'sarvam' ? 'Sarvam Bulbul' : 'Browser'}</b></div>
+        <div>🧠 Understanding: <b>Built-in Hinglish parser${app.config.llm ? ' + AI model (when unsure)' : ''}</b></div>
+        <div class="note">WISPR_API_KEY ${k.wispr ? '✅' : '— key not set'} · SARVAM_API_KEY ${k.sarvam ? '✅' : '— key not set'} · LLM ${k.llm ? '✅' : '— key not set'}</div>
+      </div>`;
+    $('#shopForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      app.state = await post('/api/shop', { name: fd.get('name'), upi_id: fd.get('upi_id'), language: fd.get('language') });
+      toast('✅ ' + t('saved'));
+      render();
+    };
+  }
+
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg; el.classList.remove('hidden');
+    clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.add('hidden'), 2600);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mic button: hold to talk, or tap once to talk until you pause
+  // ---------------------------------------------------------------------------
+  let session = null, pressAt = 0, tapMode = false;
+  function bindMic() {
+    const mic = $('#mic');
+    const down = async (e) => {
+      e.preventDefault();
+      if (!canListen()) { toast(t('no_mic')); $('#typeInput').focus(); return; }
+      stopSpeaking(); stopCountdown(); cancelAutoListen();
+      if (session && tapMode) return up(e, true);   // second tap ends tap-mode
+      if (session) return;
+      pressAt = Date.now(); tapMode = false;
+      setMicState('listening'); setLive('');
+      try { session = await startListening((p) => setLive(p)); }
+      catch (err) { setMicState('idle'); session = null; toast(t('no_mic')); }
+    };
+    const up = async (e, force) => {
+      if (!session) return;
+      if (!force && Date.now() - pressAt < 350) {       // quick tap: keep listening until tap again / pause
+        tapMode = true;
+        if (session.ended) session.ended.then(() => { if (session && tapMode) up(e, true); });
+        return;
+      }
+      const s = session; session = null; tapMode = false;
+      setMicState('busy');
+      try {
+        const { transcript, blob } = await s.stop();
+        setMicState('idle');
+        await handleUtterance(transcript, blob);
+      } catch (err) { setMicState('idle'); sayAndShowError(t('not_clear')); }
+    };
+    mic.addEventListener('pointerdown', down);
+    mic.addEventListener('pointerup', (e) => up(e));
+    mic.addEventListener('pointerleave', (e) => { if (session && !tapMode) up(e); });
+    mic.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  // desktop: hold the space bar to talk
+  let spaceHeld = false;
+  document.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || spaceHeld || app.tab !== 'home' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    spaceHeld = true; e.preventDefault();
+    const mic = $('#mic'); if (mic) mic.dispatchEvent(new PointerEvent('pointerdown'));
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.code !== 'Space' || !spaceHeld) return;
+    spaceHeld = false; e.preventDefault();
+    pressAt = 0; const mic = $('#mic'); if (mic) mic.dispatchEvent(new PointerEvent('pointerup'));
+  });
+
+  // ---------------------------------------------------------------------------
+  // Clicks
+  // ---------------------------------------------------------------------------
+  document.addEventListener('click', async (e) => {
+    const tab = e.target.closest('.tab');
+    if (tab) { app.tab = tab.dataset.tab; app.detailId = null; $('#view').innerHTML = ''; return render(); }
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    const c = b.dataset.id ? customerById(b.dataset.id) : null;
+    stopCountdown();
+    if (act !== 'example') cancelAutoListen();
+    switch (act) {
+      case 'confirm': return confirmCtx();
+      case 'cancel': return cancelCtx();
+      case 'later': app.ctx = null; return renderStage(hintHtml());
+      case 'pick': {
+        const ctx = app.ctx; if (!ctx || ctx.type !== 'choose') return;
+        const cand = ctx.candidates.find((x) => x.id === b.dataset.id);
+        ctx.base.customer = { id: cand.id, name: cand.name, score: 1 };
+        ctx.base.flags.ambiguous = false;
+        const r = ctx.base;
+        if (r.intent === 'balance_query') return showBalance(customerById(cand.id));
+        if (r.intent === 'reminder') return sendReminder(customerById(cand.id));
+        if (r.intent === 'add_phone') return startPhoneCapture(customerById(cand.id), r.phone);
+        return showEntryCard(r, { picked: true });
+      }
+      case 'example': return handleUtterance(b.dataset.text, null);
+      case 'keypad-amount': {
+        const ctx = app.ctx; if (!ctx) return;
+        return openKeypad('amount', ctx.data.amount ? String(ctx.data.amount) : '', (val) => {
+          const n = parseInt(val, 10); if (!n) return false;
+          ctx.data.amount = n; ctx.data.confidence = 1; showEntryCard(ctx.data, { picked: true }); return true;
+        });
+      }
+      case 'keypad-phone': {
+        const cust = c || (app.ctx && app.ctx.customer);
+        if (!cust) return;
+        if (!app.ctx || app.ctx.type !== 'phone') app.ctx = { type: 'phone', customer: cust, phone: null, failures: 0 };
+        return openKeypad('phone', (app.ctx && app.ctx.phone) || '', (val) => savePhoneFromKeypad(cust, val));
+      }
+      case 'contact': return pickContact(c);
+      case 'speak-number': app.tab = 'home'; return startPhoneCapture(c);
+      case 'link-phone': app.tab = 'home'; app.detailId = null; $('#view').innerHTML = ''; render(); return askLinkPhone(c);
+      case 'self-speak': return startPhoneCapture(app.ctx.customer, null, null, true);
+      case 'half': return askHalf(b.dataset.half);
+      case 'dup-different': { const ctx = app.ctx; return savePhone(ctx.customer, ctx.phone, ctx.source, true); }
+      case 'remind':
+        if (app.tab !== 'home') { app.tab = 'home'; app.detailId = null; $('#view').innerHTML = ''; render(); }
+        return sendReminder(c);
+      case 'receipt': return sendReceipt(c, b.dataset.entry);
+      case 'welcome': return sendWelcome(customerById(b.dataset.id));
+      case 'open-customer': app.tab = 'customers'; app.detailId = b.dataset.id; $('#view').innerHTML = ''; return render();
+      case 'back': app.detailId = null; return render();
+      case 'play': { stopSpeaking(); currentAudio = new Audio('/audio/' + b.dataset.audio); currentAudio.play().catch(() => {}); return; }
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // First run: choose language, name the shop (30 seconds, no forms)
+  // ---------------------------------------------------------------------------
+  function maybeSetup() {
+    if (localStorage.getItem('bk_setup_done')) return;
+    const ov = $('#overlay');
+    let lang = app.state.shop.language || 'hi';
+    const draw = () => {
+      ov.innerHTML = `<div class="sheet"><h2>${t('setup_title')}</h2><div class="note">${t('setup_lang')}</div>
+        <div class="langs">${LANGS.map((l) => `<button class="lang ${l.code === lang ? 'on' : ''}" data-lang="${l.code}" ${l.needsKey && !app.config.keys.sarvam ? 'disabled' : ''}>${l.label}<small>${l.sub}${l.needsKey && !app.config.keys.sarvam ? ' · ' + t('needs_key') : ''}</small></button>`).join('')}</div>
+        <div class="form"><label>${t('setup_shop')}</label><input id="setupShop" value="${esc(app.state.shop.demo ? '' : app.state.shop.name)}" placeholder="Gupta Kirana Store"></div>
+        <div class="actions"><button class="btn primary" data-setup="start">${t('setup_start')}</button><button class="btn ghost" data-setup="demo">${t('setup_demo')}</button></div></div>`;
+    };
+    draw();
+    ov.classList.remove('hidden');
+    ov.onclick = async (e) => {
+      const l = e.target.closest('[data-lang]');
+      if (l && !l.disabled) {
+        lang = l.dataset.lang;
+        app.state.shop.language = lang;
+        draw();
+        speak((LANGS.find((x) => x.code === lang) || {}).hello);
+        return;
+      }
+      const s = e.target.closest('[data-setup]');
+      if (!s) return;
+      const name = ($('#setupShop').value || '').trim();
+      if (s.dataset.setup === 'start') app.state = await post('/api/shop', Object.assign({ language: lang }, name ? { name } : {}));
+      else app.state = await post('/api/shop', { language: lang });
+      localStorage.setItem('bk_setup_done', '1');
+      ov.classList.add('hidden'); ov.innerHTML = ''; ov.onclick = null;
+      $('#view').innerHTML = '';
+      render();
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Boot
+  // ---------------------------------------------------------------------------
+  (async function boot() {
+    try { app.config = await api('/api/config'); } catch (e) { /* keyless defaults */ }
+    if (app.config.stt !== 'browser' && !(navigator.mediaDevices && window.MediaRecorder)) app.config.stt = 'browser';
+    try { await refresh(); } catch (e) {
+      $('#view').innerHTML = `<div class="card warn"><div class="msg">Server se connect nahi ho paya. Internet / server check karein.</div></div>`;
+      return;
+    }
+    maybeSetup();
+    flushQueue();
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  })();
+
+  // for tests / debugging in the console
+  window.BolKhata = { app, handleUtterance, parse: (text) => P.parse(text, { customers: customers() }) };
+})();

@@ -1,0 +1,23 @@
+name: Starts with one command, no keys
+
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parser tests
+        run: node --test
+      - name: docker compose up (no API keys)
+        run: docker compose up -d --build
+      - name: Main screen and API respond
+        run: |
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break; sleep 2; done
+          curl -sf http://localhost:3000/ | grep -q "Bol-Khata"
+          curl -sf http://localhost:3000/api/config | grep -q '"stt":"browser"'
+          curl -sf http://localhost:3000/api/state | grep -q "Gupta Kirana Store"
+          echo "OK: app starts and shows its main screen without any secret keys"
+      - name: Logs
+        if: always()
+        run: docker compose logs

@@ -1,0 +1,10 @@
+{
+  "name": "Bol-Khata",
+  "short_name": "Bol-Khata",
+  "description": "Voice-first udhaar ledger for kirana shops",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f3ec",
+  "theme_color": "#0b3d2e",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

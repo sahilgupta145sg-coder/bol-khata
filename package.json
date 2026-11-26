@@ -1,0 +1,12 @@
+{
+  "name": "bol-khata",
+  "version": "1.0.0",
+  "description": "Voice-first udhaar ledger (khata) for Indian kirana shops. Speak in Hindi, Hinglish or English; works with zero API keys.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}
