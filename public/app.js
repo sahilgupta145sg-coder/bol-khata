@@ -1075,6 +1075,7 @@
     if (!s.upi_id) return '';
     return `upi://pay?pa=${encodeURIComponent(s.upi_id)}&pn=${encodeURIComponent(s.name)}&am=${Math.max(0, Math.round(amount))}&cu=INR`;
   }
+  const withJi = (n) => /(\bji|जी)\s*$/i.test(n) ? n : n + ' ji';
   function waLink(phone, text) { return 'https://wa.me/91' + phone + '?text=' + encodeURIComponent(text); }
   // A tap on a real link always opens WhatsApp; a tab opened by voice alone would be blocked by the browser.
   async function showWhatsApp(c, text, spoken) {
@@ -1100,7 +1101,7 @@
     if (c.balance <= 0) return showInfo(t('balance_clear', { name: c.display_name }));
     const text = en
       ? `Hello ${c.display_name} 🙏\nThis is a gentle reminder from ${shop.name}.\nYour balance: *${rupees(c.balance)}*\n${lines}${upiId ? '\nPay by UPI to: ' + upiId : ''}\nThank you!`
-      : `Namaste ${c.display_name} ji 🙏\n${shop.name} mein aapka *${rupees(c.balance)}* baaki hai.\n${lines}${upiId ? '\nUPI se bhejein: ' + upiId : ''}\nDhanyavaad!`;
+      : `Namaste ${withJi(c.display_name)} 🙏\n${shop.name} mein aapka *${rupees(c.balance)}* baaki hai.\n${lines}${upiId ? '\nUPI se bhejein: ' + upiId : ''}\nDhanyavaad!`;
     await showWhatsApp(c, text, t('remind_open'));
   }
   function sendReceipt(c, entryId) {
@@ -1110,7 +1111,7 @@
     showWhatsApp(c, text);
   }
   function sendWelcome(c) {
-    const text = `Namaste ${c.display_name} ji 🙏\n${app.state.shop.name} mein aapka khata Bol-Khata par shuru hua. Har udhaar aur jama ka hisaab aapko yahan milega.`;
+    const text = `Namaste ${withJi(c.display_name)} 🙏\n${app.state.shop.name} mein aapka khata Bol-Khata par shuru hua. Har udhaar aur jama ka hisaab aapko yahan milega.`;
     showWhatsApp(c, text);
   }
 
