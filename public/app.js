@@ -58,7 +58,11 @@
       history: 'Hisaab', back: '← Wapas', receipts: 'Har entry par WhatsApp receipt', play: 'Awaaz suniye',
       shop_settings: 'Dukaan', shop_name: 'Dukaan ka naam', upi: 'UPI ID', language: 'Bhasha', save: 'Save karein',
       engine_title: 'Awaaz ka engine', setup_title: 'Namaste! Bol-Khata mein swagat hai', setup_lang: 'Apni bhasha chuniye',
-      setup_shop: 'Dukaan ka naam boliye ya likhiye', setup_start: 'Shuru karein', setup_demo: 'Demo dukaan dekhein',
+      setup_shop: 'Dukaan ka naam boliye ya likhiye', setup_start: 'Meri dukaan shuru karein', setup_demo: 'Pehle demo dekhein',
+      setup_upi: 'UPI ID (paise lene ke liye, zaroori nahi)', setup_need_name: 'Dukaan ka naam boliye ya likhiye.', setup_speak: '🎙 Boliye',
+      setup_done: '{name} ka khata taiyaar hai. Mic dabaiye aur pehli entry boliye.', wa_title: 'WhatsApp message taiyaar', wa_send: '📲 WhatsApp par bhejein',
+      wa_hint: 'Button dabaiye, WhatsApp khulega. Wahan Send dabaiye.', reset_title: 'Nayi shuruaat', reset_empty: 'Khaali khata shuru karein', reset_demo: 'Demo data wapas laayein',
+      reset_confirm: 'Saara hisaab mit jayega. Pakka?', reset_done: 'Ho gaya.', upi_label: 'UPI ID',
       needs_key: 'Sarvam key chahiye'
     },
     en: {
@@ -106,7 +110,11 @@
       history: 'History', back: '← Back', receipts: 'WhatsApp receipt on every entry', play: 'Play voice',
       shop_settings: 'Shop', shop_name: 'Shop name', upi: 'UPI ID', language: 'Language', save: 'Save',
       engine_title: 'Speech engine', setup_title: 'Welcome to Bol-Khata', setup_lang: 'Choose your language',
-      setup_shop: 'Say or type your shop name', setup_start: 'Start', setup_demo: 'See demo shop',
+      setup_shop: 'Say or type your shop name', setup_start: 'Start my shop', setup_demo: 'See the demo first',
+      setup_upi: 'UPI ID (to receive payments, optional)', setup_need_name: 'Please say or type your shop name.', setup_speak: '🎙 Speak',
+      setup_done: 'The khata for {name} is ready. Hold the mic and say your first entry.', wa_title: 'WhatsApp message ready', wa_send: '📲 Send on WhatsApp',
+      wa_hint: 'Tap the button, WhatsApp opens, then press Send there.', reset_title: 'Start afresh', reset_empty: 'Start an empty khata', reset_demo: 'Bring back demo data',
+      reset_confirm: 'All entries will be deleted. Sure?', reset_done: 'Done.', upi_label: 'UPI ID',
       needs_key: 'needs Sarvam key'
     }
   };
@@ -1067,34 +1075,43 @@
     if (!s.upi_id) return '';
     return `upi://pay?pa=${encodeURIComponent(s.upi_id)}&pn=${encodeURIComponent(s.name)}&am=${Math.max(0, Math.round(amount))}&cu=INR`;
   }
-  function openWhatsApp(phone, text) {
-    window.open('https://wa.me/91' + phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  function waLink(phone, text) { return 'https://wa.me/91' + phone + '?text=' + encodeURIComponent(text); }
+  // A tap on a real link always opens WhatsApp; a tab opened by voice alone would be blocked by the browser.
+  async function showWhatsApp(c, text, spoken) {
+    app.ctx = null;
+    renderStage(`<div class="card wa"><div class="kicker">💬 ${t('wa_title')} · ${esc(c.display_name)} · ${c.phone.slice(0, 5)} ${c.phone.slice(5)}</div>
+      <div class="wa-bubble">${esc(text).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>
+      <a class="btn wa-btn" href="${esc(waLink(c.phone, text))}" target="_blank" rel="noopener" data-wa="1">${t('wa_send')}</a>
+      <div class="note">${t('wa_hint')}</div></div>`);
+    if (spoken) await speak(spoken);
   }
+  function openWhatsApp(phone, text) { window.open(waLink(phone, text), '_blank', 'noopener'); }
   function recentCredits(c, n) {
     return app.state.entries.filter((e) => e.customer_id === c.id && e.intent === 'credit').slice(0, n);
   }
   async function sendReminder(c) {
-    if (!c.phone) { toast(t('no_phone', { name: c.display_name })); await speak(t('no_phone', { name: c.display_name })); return askLinkPhone(c); }
+    if (!c.phone) { await speak(t('no_phone', { name: c.display_name })); return askLinkPhone(c); }
     const shop = app.state.shop;
     const en = c.language && !['hi', 'mr'].includes(c.language);
     const fmt = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-    const lines = recentCredits(c, 3).map((e) => `• ${fmt(e.created_at)}: ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}`).join('\n');
-    const upi = upiLink(c.balance);
+    const recent = app.state.entries.filter((e) => e.customer_id === c.id).slice(0, 4);
+    const lines = recent.map((e) => `• ${fmt(e.created_at)}: ${e.intent === 'payment' ? (en ? 'paid' : 'jama') : (en ? 'credit' : 'udhaar')} ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}`).join('\n');
+    const upiId = shop.upi_id;
+    if (c.balance <= 0) return showInfo(t('balance_clear', { name: c.display_name }));
     const text = en
-      ? `Hello ${c.display_name} 🙏\nThis is a gentle reminder from ${shop.name}. Your balance is ${rupees(c.balance)}.\n${lines}\n${upi ? 'Pay by UPI: ' + upi + '\n' : ''}Thank you!`
-      : `Namaste ${c.display_name} ji 🙏\n${shop.name} mein aapka ${rupees(c.balance)} baaki hai.\n${lines}\n${upi ? 'UPI se bhejein: ' + upi + '\n' : ''}Dhanyavaad!`;
-    openWhatsApp(c.phone, text);
-    await showInfo(t('remind_open'));
+      ? `Hello ${c.display_name} 🙏\nThis is a gentle reminder from ${shop.name}.\nYour balance: *${rupees(c.balance)}*\n${lines}${upiId ? '\nPay by UPI to: ' + upiId : ''}\nThank you!`
+      : `Namaste ${c.display_name} ji 🙏\n${shop.name} mein aapka *${rupees(c.balance)}* baaki hai.\n${lines}${upiId ? '\nUPI se bhejein: ' + upiId : ''}\nDhanyavaad!`;
+    await showWhatsApp(c, text, t('remind_open'));
   }
   function sendReceipt(c, entryId) {
     const e = app.state.entries.find((x) => x.id === entryId);
     if (!e || !c.phone) return;
-    const text = `${app.state.shop.name}: ${e.intent === 'payment' ? 'Jama' : 'Udhaar'} ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}. Kul baaki: ${rupees(c.balance)}. 🙏`;
-    openWhatsApp(c.phone, text);
+    const text = `${app.state.shop.name} 🧾\n${e.intent === 'payment' ? 'Jama mila' : 'Udhaar'}: ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}\nKul baaki: *${rupees(Math.max(0, c.balance))}*\nDhanyavaad 🙏`;
+    showWhatsApp(c, text);
   }
   function sendWelcome(c) {
-    const text = `Namaste ${c.display_name} ji 🙏 ${app.state.shop.name} mein aapka khata Bol-Khata par shuru hua. Har udhaar aur jama ka hisaab aapko yahan milega.`;
-    openWhatsApp(c.phone, text);
+    const text = `Namaste ${c.display_name} ji 🙏\n${app.state.shop.name} mein aapka khata Bol-Khata par shuru hua. Har udhaar aur jama ka hisaab aapko yahan milega.`;
+    showWhatsApp(c, text);
   }
 
   // ---------------------------------------------------------------------------
@@ -1125,6 +1142,12 @@
     function close() { ov.classList.add('hidden'); ov.innerHTML = ''; ov.onclick = null; }
   }
 
+  function confirmInline(btn, question) {
+    if (btn.dataset.armed === '1') return true;
+    btn.dataset.armed = '1'; const old = btn.textContent; btn.textContent = '⚠️ ' + question; btn.classList.add('no');
+    setTimeout(() => { btn.dataset.armed = ''; btn.textContent = old; btn.classList.remove('no'); }, 4000);
+    return false;
+  }
   function openNameEditor(current, onDone) {
     const ov = $('#overlay');
     ov.innerHTML = `<div class="sheet"><h2>${t('name_prompt')}</h2>
@@ -1298,7 +1321,9 @@
         <div>🔊 Voice: <b>${app.config.tts === 'sarvam' ? 'Sarvam Bulbul' : 'Browser'}</b></div>
         <div>🧠 Understanding: <b>Built-in Hinglish parser${app.config.llm ? ' + AI model (when unsure)' : ''}</b></div>
         <div class="note">WISPR_API_KEY ${k.wispr ? '✅' : '— key not set'} · SARVAM_API_KEY ${k.sarvam ? '✅' : '— key not set'} · LLM ${k.llm ? '✅' : '— key not set'}</div>
-      </div>`;
+      </div>
+      <h3 class="section">${t('reset_title')}</h3>
+      <div class="actions two"><button class="btn ghost" data-act="reset-empty">${t('reset_empty')}</button><button class="btn ghost" data-act="reset-demo">${t('reset_demo')}</button></div>`;
     $('#shopForm').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1423,7 +1448,9 @@
       case 'dup-different': { const ctx = app.ctx; return savePhone(ctx.customer, ctx.phone, ctx.source, true); }
       case 'remind':
         if (app.tab !== 'home') { app.tab = 'home'; app.detailId = null; $('#view').innerHTML = ''; render(); }
-        return sendReminder(c);
+        await sendReminder(c);
+        { const st = $('#stage'); if (st) st.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        return;
       case 'receipt': return sendReceipt(c, b.dataset.entry);
       case 'undo-entry': {
         let res;
@@ -1434,6 +1461,14 @@
       case 'welcome': return sendWelcome(customerById(b.dataset.id));
       case 'open-customer': app.tab = 'customers'; app.detailId = b.dataset.id; $('#view').innerHTML = ''; return render();
       case 'back': app.detailId = null; return render();
+      case 'reset-empty':
+      case 'reset-demo': {
+        if (!confirmInline(b, t('reset_confirm'))) return;
+        const shop = app.state.shop;
+        app.state = await post('/api/reset', { confirm: 'yes', demo: act === 'reset-demo', name: shop.demo && act === 'reset-empty' ? 'Meri Dukaan' : shop.name, language: shop.language, upi_id: shop.upi_id });
+        toast('✅ ' + t('reset_done'));
+        $('#view').innerHTML = ''; return render();
+      }
       case 'play': { stopSpeaking(); currentAudio = new Audio('/audio/' + b.dataset.audio); currentAudio.play().catch(() => {}); return; }
     }
   });
@@ -1445,17 +1480,24 @@
     if (localStorage.getItem('bk_setup_done')) return;
     const ov = $('#overlay');
     let lang = app.state.shop.language || 'hi';
+    let shopName = app.state.shop.demo ? '' : app.state.shop.name, upi = app.state.shop.demo ? '' : (app.state.shop.upi_id || '');
+    const keep = () => { const a = $('#setupShop'), b = $('#setupUpi'); if (a) shopName = a.value; if (b) upi = b.value; };
     const draw = () => {
       ov.innerHTML = `<div class="sheet"><h2>${t('setup_title')}</h2><div class="note">${t('setup_lang')}</div>
         <div class="langs">${LANGS.map((l) => `<button class="lang ${l.code === lang ? 'on' : ''}" data-lang="${l.code}" ${l.needsKey && !app.config.keys.sarvam ? 'disabled' : ''}>${l.label}<small>${l.sub}${l.needsKey && !app.config.keys.sarvam ? ' · ' + t('needs_key') : ''}</small></button>`).join('')}</div>
-        <div class="form"><label>${t('setup_shop')}</label><input id="setupShop" value="${esc(app.state.shop.demo ? '' : app.state.shop.name)}" placeholder="Gupta Kirana Store"></div>
-        <div class="actions"><button class="btn primary" data-setup="start">${t('setup_start')}</button><button class="btn ghost" data-setup="demo">${t('setup_demo')}</button></div></div>`;
+        <div class="form" style="box-shadow:none;background:none;padding:0">
+          <label>${t('setup_shop')}</label>
+          <div class="typebox" style="margin:0"><input id="setupShop" value="${esc(shopName)}" placeholder="${uiLang() === 'en' ? 'e.g. Sharma General Store' : 'Jaise: Sharma General Store'}" autocomplete="off"><button class="btn small primary" data-setup="speak" type="button">${t('setup_speak')}</button></div>
+          <label>${t('setup_upi')}</label><input id="setupUpi" value="${esc(upi)}" placeholder="dukaan@upi" autocomplete="off" inputmode="email">
+        </div>
+        <div class="actions two"><button class="btn yes" data-setup="start">${t('setup_start')}</button><button class="btn ghost" data-setup="demo">${t('setup_demo')}</button></div></div>`;
     };
     draw();
     ov.classList.remove('hidden');
     ov.onclick = async (e) => {
       const l = e.target.closest('[data-lang]');
       if (l && !l.disabled) {
+        keep();
         lang = l.dataset.lang;
         app.state.shop.language = lang;
         draw();
@@ -1464,13 +1506,31 @@
       }
       const s = e.target.closest('[data-setup]');
       if (!s) return;
-      const name = ($('#setupShop').value || '').trim();
-      if (s.dataset.setup === 'start') app.state = await post('/api/shop', Object.assign({ language: lang }, name ? { name } : {}));
-      else app.state = await post('/api/shop', { language: lang });
+      keep();
+      if (s.dataset.setup === 'speak') {
+        // say the shop name: tap, speak, it stops on a pause
+        s.disabled = true; s.textContent = '…';
+        try {
+          const sess = await startListening((p) => { const a = $('#setupShop'); if (a) a.value = p; }, { auto: true });
+          await Promise.race([sess.ended || new Promise((r) => setTimeout(r, 4000)), new Promise((r) => setTimeout(r, 8000))]);
+          const { transcript } = await sess.stop();
+          if (transcript) { shopName = transcript.replace(/[।.]+$/, '').trim(); const a = $('#setupShop'); if (a) a.value = shopName; }
+        } catch (err) { toast(t('no_mic')); }
+        s.disabled = false; s.textContent = t('setup_speak');
+        return;
+      }
+      const name = shopName.trim();
+      if (s.dataset.setup === 'start') {
+        if (!name) { toast(t('setup_need_name')); speak(t('setup_need_name')); const a = $('#setupShop'); if (a) a.focus(); return; }
+        app.state = await post('/api/reset', { confirm: 'yes', demo: false, name, language: lang, upi_id: upi.trim() });
+      } else {
+        app.state = await post('/api/shop', { language: lang });
+      }
       localStorage.setItem('bk_setup_done', '1');
       ov.classList.add('hidden'); ov.innerHTML = ''; ov.onclick = null;
       $('#view').innerHTML = '';
       render();
+      if (s.dataset.setup === 'start') speak(t('setup_done', { name }));
     };
   }
 

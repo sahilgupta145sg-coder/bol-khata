@@ -236,6 +236,17 @@ async function handleApi(req, res, url) {
     return send(res, 200, stateView());
   }
 
+  // first-run setup / "start afresh": an empty khata, or the demo shop
+  if (p === '/api/reset' && m === 'POST') {
+    const b = await readJson(req);
+    if (b.confirm !== 'yes') return send(res, 400, { error: 'confirm required' });
+    const shop = { name: String(b.name || '').trim().slice(0, 80) || 'Meri Dukaan', language: String(b.language || 'hi').slice(0, 5), upi_id: String(b.upi_id || '').trim().slice(0, 80), owner_name: '' };
+    db = b.demo ? seedDemo() : { shop, customers: [], entries: [] };
+    if (b.demo) { db.shop.language = shop.language; }
+    saveDb();
+    return send(res, 200, stateView());
+  }
+
   if (p === '/api/customers' && m === 'POST') {
     const b = await readJson(req);
     const name = String(b.display_name || '').trim();
