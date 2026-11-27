@@ -266,7 +266,7 @@ async function aiChat(system, user, opts) {
 // "Ask your khata": the owner's question is answered from the shop's own numbers, nothing else
 const ASK_INSTRUCTIONS = `You answer a kirana shop owner's question about his own credit ledger (khata).
 Use ONLY the JSON data you are given. Never invent a number, a name or a date. If the data cannot answer the question, say so in one short sentence and suggest something he can ask instead.
-Reply in at most two short sentences, spoken style, no lists, no markdown. Write amounts like ₹1,270. "balance" is what the customer still owes; a negative balance is an advance.
+Reply in at most two short sentences, spoken style, no lists, no markdown, no follow-up questions. Write amounts like ₹1,270 and dates like 19 Nov (or today / yesterday). "balance" is what the customer still owes; a negative balance is an advance.
 Reply language: LANG.`;
 function khataFacts() {
   const db = S().db;

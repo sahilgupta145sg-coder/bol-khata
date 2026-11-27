@@ -492,6 +492,10 @@
     const ctx = app.ctx;
     if (!text || !text.trim()) return opts.auto ? null : sayAndShowError(t('not_clear'));
 
+    // "English mein baat karo" / "madad" work even while a card is open
+    const early = P.parseCommand(text);
+    if (early && ['set_language', 'help'].includes(early.cmd)) { stopCountdown(); cancelAutoListen(); app.ctx = null; return runCommand(early); }
+
     // a card is waiting for an answer
     if (ctx) {
       if (ctx.type === 'phone') return phoneUtterance(text);
