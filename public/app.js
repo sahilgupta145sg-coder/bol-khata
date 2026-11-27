@@ -15,7 +15,7 @@
       tab_home: 'Bolo', tab_customers: 'Grahak', tab_settings: 'Dukaan',
       today_credit: 'Aaj udhaar', today_paid: 'Aaj jama', total_due: 'Kul baaki',
       hint_title: 'Mic dabaiye aur boliye', hint_sub: 'Jaise aap grahak se baat karte hain',
-      hold: 'Dabaa ke boliye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…',
+      hold: 'Dabaiye aur boliye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…',
       type_placeholder: 'Ya yahan likhiye…', send: 'Bhejo',
       credit: 'Udhaar', payment: 'Jama', yes: '✓ Haan', no: '✗ Nahi', edit: '✎ Badlein',
       heard: 'Suna', saving_in: 'sec mein save hoga — "nahi" boliye rokne ke liye',
@@ -151,7 +151,32 @@
   // ---------------------------------------------------------------------------
   // Speaking (Sarvam Bulbul if a key is set, else the phone's own voice)
   // ---------------------------------------------------------------------------
-  let currentAudio = null;
+  let currentAudio = null, lastSpoken = '', speakingUntil = 0;
+  // Hindi voices stumble over Roman Hinglish, so spoken lines are switched to Devanagari word by word.
+  const DEVA = {
+    udhaar: 'उधार', udhar: 'उधार', theek: 'ठीक', thik: 'ठीक', hai: 'है', hain: 'हैं', rupaye: 'रुपये', ka: 'का', ki: 'की', ke: 'के', ko: 'को',
+    baaki: 'बाकी', save: 'सेव', ho: 'हो', gaya: 'गया', gayi: 'गई', ab: 'अब', cancel: 'कैंसल', awaaz: 'आवाज़', saaf: 'साफ़', nahi: 'नहीं',
+    aayi: 'आई', phir: 'फिर', se: 'से', boliye: 'बोलिए', samajh: 'समझ', aaya: 'आया', aise: 'ऐसे', kitne: 'कितने', kitna: 'कितना',
+    kiske: 'किसके', khaate: 'खाते', mein: 'में', ya: 'या', naya: 'नया', grahak: 'ग्राहक', karein: 'करें', number: 'नंबर', jodein: 'जोड़ें',
+    contact: 'कॉन्टैक्ट', chuniye: 'चुनिए', apna: 'अपना', mobile: 'मोबाइल', pehle: 'पहले', aakhri: 'आख़िरी', paanch: 'पाँच', ank: 'अंक',
+    sahi: 'सही', yeh: 'यह', kya: 'क्या', dono: 'दोनों', ek: 'एक', hi: 'ही', jod: 'जोड़', diye: 'दिए', koi: 'कोई', aaj: 'आज', jama: 'जमा',
+    hua: 'हुआ', sabse: 'सबसे', zyada: 'ज़्यादा', hisaab: 'हिसाब', entry: 'एंट्री', kul: 'कुल', pichli: 'पिछली', hatayein: 'हटाएँ', hata: 'हटा',
+    di: 'दी', hatane: 'हटाने', liye: 'लिए', khul: 'खुल', raha: 'रहा', bhejne: 'भेजने', dabaiye: 'दबाइए', jodiye: 'जोड़िए', aam: 'आम',
+    bahut: 'बहुत', pakka: 'पक्का', baad: 'बाद', bhejenge: 'भेजेंगे', ne: 'ने', sirf: 'सिर्फ़', mile: 'मिले', chahiye: 'चाहिए', shuru: 'शुरू',
+    hota: 'होता', sunai: 'सुनाई', diya: 'दिया', kaunsa: 'कौनसा', hissa: 'हिस्सा', galat: 'ग़लत', aur: 'और', pehla: 'पहला', khaata: 'खाता',
+    shoonya: 'शून्य', do: 'दो', teen: 'तीन', chaar: 'चार', chhah: 'छह', saat: 'सात', aath: 'आठ', nau: 'नौ', ji: 'जी', aapka: 'आपका',
+    bhejein: 'भेजें', dhanyavaad: 'धन्यवाद', haan: 'हाँ', namaste: 'नमस्ते', chuni: 'चुनी', hindi: 'हिंदी'
+  };
+  function spokenForm(text) {
+    let s = String(text).replace(/₹\s?(\d{1,3}(?:,\d{2,3})*(?:\.\d+)?)/g, (m, n) => n.replace(/,/g, '') + (uiLang() === 'en' ? ' rupees' : ' rupaye'));
+    if (uiLang() === 'en') return s;
+    return s.replace(/[A-Za-z]+/g, (w) => DEVA[w.toLowerCase()] || w);
+  }
+  function pickVoice(lang) {
+    const voices = speechSynthesis.getVoices();
+    const want = voices.filter((x) => x.lang === lang || (x.lang && x.lang.replace('_', '-') === lang));
+    return want.find((x) => /google/i.test(x.name)) || want[0] || voices.find((x) => x.lang && x.lang.startsWith(lang.slice(0, 2)));
+  }
   function stopSpeaking() {
     if (window.speechSynthesis) speechSynthesis.cancel();
     if (currentAudio) { currentAudio.pause(); currentAudio = null; }
@@ -159,32 +184,38 @@
   async function speak(text) {
     stopSpeaking();
     if (!text) return;
+    lastSpoken = text;
     if (app.config.tts === 'sarvam') {
       try {
         const res = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang: app.state.shop.language }) });
         if (res.ok) {
           const url = URL.createObjectURL(await res.blob());
           currentAudio = new Audio(url);
+          speakingUntil = Date.now() + 15000;
           await new Promise((resolve) => { currentAudio.onended = resolve; currentAudio.onerror = resolve; currentAudio.play().catch(resolve); });
+          speakingUntil = Date.now();
           return;
         }
       } catch (e) { /* fall through to browser voice */ }
     }
     if (!window.speechSynthesis) return;
+    speakingUntil = Date.now() + 15000;
     await new Promise((resolve) => {
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(spokenForm(text));
       const lang = uiLang() === 'en' ? 'en-IN' : 'hi-IN';
       u.lang = lang;
-      const voices = speechSynthesis.getVoices();
-      const v = voices.find((x) => x.lang === lang) || voices.find((x) => x.lang && x.lang.startsWith(lang.slice(0, 2)));
+      const v = pickVoice(lang);
       if (v) u.voice = v;
-      u.rate = 1.0;
+      u.rate = 0.95;
       let done = false;
-      const finish = () => { if (!done) { done = true; resolve(); } };
+      const started = Date.now();
+      const finish = () => { if (!done) { done = true; clearInterval(iv); resolve(); } };
       u.onend = finish; u.onerror = finish;
-      setTimeout(finish, 900 + text.length * 90);   // never hang if the engine is silent
+      // some engines never fire onend: finish when the engine goes quiet (or after 15 s at most)
+      const iv = setInterval(() => { if ((Date.now() - started > 600 && !speechSynthesis.speaking) || Date.now() - started > 15000) finish(); }, 200);
       speechSynthesis.speak(u);
     });
+    speakingUntil = Date.now();
   }
   if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
 
@@ -206,7 +237,7 @@
     let recorder = null, chunks = [];
     try {
       const stream = await getMic();
-      if (window.MediaRecorder) {
+      if (window.MediaRecorder && !(app.noRecorder && app.config.stt === 'browser')) {
         recorder = new MediaRecorder(stream);
         recorder.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
         recorder.start();
@@ -240,28 +271,39 @@
     rec.lang = speechLang();
     rec.interimResults = true;
     rec.continuous = !opts.auto;
-    rec.maxAlternatives = 1;
-    let finalText = '', interim = '', ended = false, endResolve;
+    rec.maxAlternatives = 4;
+    let finals = [], interim = '', ended = false, endResolve, lastError = null, lastHeard = 0;
     const endPromise = new Promise((r) => { endResolve = r; });
     rec.onresult = (ev) => {
       interim = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const r = ev.results[i];
-        if (r.isFinal) finalText += r[0].transcript + ' ';
+        if (r.isFinal) finals.push(Array.from(r).map((a) => a.transcript.trim()).filter(Boolean));
         else interim += r[0].transcript;
       }
-      onPartial && onPartial((finalText + interim).trim());
+      lastHeard = Date.now();
+      onPartial && onPartial((finals.map((f) => f[0]).join(' ') + ' ' + interim).trim());
     };
-    rec.onerror = () => {};
+    rec.onerror = (ev) => { lastError = ev.error; };
     rec.onend = () => { ended = true; endResolve(); };
     rec.start();
     const result = {
       ended: endPromise,
+      heard: () => lastHeard,
       async stop() {
         if (!ended) { try { rec.stop(); } catch (e) {} }
         await Promise.race([endPromise, new Promise((r) => setTimeout(r, 1500))]);
         const blob = await stopRecorder();
-        return { transcript: (finalText + ' ' + (ended ? '' : interim)).trim() || interim.trim(), blob };
+        const main = finals.map((f) => f[0]).join(' ').trim();
+        const transcript = main || interim.trim();
+        // Chrome's other guesses for the last phrase: the parser picks the one that makes sense
+        const candidates = [transcript];
+        if (finals.length) {
+          const head = finals.slice(0, -1).map((f) => f[0]).join(' ');
+          for (const alt of finals[finals.length - 1].slice(1)) candidates.push((head + ' ' + alt).trim());
+        }
+        if (lastError === 'audio-capture') app.noRecorder = true;
+        return { transcript, candidates, blob, error: transcript ? null : lastError };
       }
     };
     return result;
@@ -287,19 +329,30 @@
 
   // after the app reads something back, listen briefly for "haan / nahi / 430"
   let autoSession = null;
+  function soundsLikeUs(text) {
+    // the mic can catch our own read-back from the speaker: ignore it
+    const a = P.tokenize(text).map((t) => t.c), b = new Set(P.tokenize(lastSpoken).map((t) => t.c));
+    if (a.length < 3) return false;
+    return a.filter((w) => b.has(w)).length / a.length > 0.6;
+  }
   async function autoListen() {
     if (!SR || app.config.stt !== 'browser' || app.listening || !app.ctx) return;
+    const ctxAtStart = app.ctx;
+    // wait until the voice has really finished, plus a short gap
+    for (let i = 0; i < 60 && (Date.now() < speakingUntil || (window.speechSynthesis && speechSynthesis.speaking)); i++) await new Promise((r) => setTimeout(r, 150));
+    await new Promise((r) => setTimeout(r, 250));
+    if (app.listening || app.ctx !== ctxAtStart) return;
     try {
-      const ctxAtStart = app.ctx;
       setMicState('listening');
       autoSession = await startListening((p) => setLive(p), { auto: true });
       const timer = setTimeout(() => autoSession && autoSession.stop(), 6000);
       await autoSession.ended;
       clearTimeout(timer);
-      const { transcript, blob } = await autoSession.stop();
+      const { transcript, candidates, blob } = await autoSession.stop();
       autoSession = null;
       setMicState('idle');
-      if (transcript && app.ctx === ctxAtStart) handleUtterance(transcript, blob);
+      if (!transcript || app.ctx !== ctxAtStart || soundsLikeUs(transcript)) return;
+      handleUtterance(transcript, blob, candidates, { auto: true });
     } catch (e) { autoSession = null; setMicState('idle'); }
   }
   function cancelAutoListen() { if (autoSession) { const s = autoSession; autoSession = null; s.stop().catch(() => {}); } }
@@ -307,11 +360,33 @@
   // ---------------------------------------------------------------------------
   // The conversation: every utterance goes through here
   // ---------------------------------------------------------------------------
-  async function handleUtterance(text, blob) {
+  const MIC_ERRORS = {
+    'not-allowed': { hi: 'Mic ki permission dijiye: address bar mein mic ka nishaan dabaiye.', en: 'Please allow the microphone: click the mic icon in the address bar.' },
+    'service-not-allowed': { hi: 'Mic ki permission dijiye: address bar mein mic ka nishaan dabaiye.', en: 'Please allow the microphone: click the mic icon in the address bar.' },
+    'audio-capture': { hi: 'Mic nahi mila. Mic jodiye ya doosra mic chuniye.', en: 'No microphone found. Connect or choose a microphone.' },
+    'network': { hi: 'Internet dheema hai. Phir boliye.', en: 'The internet is slow. Please say it again.' }
+  };
+  function bestCandidate(cands) {
+    let best = cands[0], bestScore = -1;
+    cands.forEach((c, i) => {
+      const r = P.parse(c, { customers: customers() });
+      let score = r.intent === 'unknown' ? 0 : r.confidence + (r.customer ? 0.1 : 0) - i * 0.01;
+      if (app.ctx && app.ctx.type === 'phone') score = P.validatePhone(P.extractPhoneDigits(c)).ok ? 2 - i * 0.01 : 0;
+      if (score > bestScore) { bestScore = score; best = c; }
+    });
+    return best;
+  }
+  async function handleUtterance(text, blob, candidates, opts) {
+    opts = opts || {};
+    if (opts.error && !text) {
+      const m = MIC_ERRORS[opts.error];
+      if (m) return sayAndShowError(m[uiLang()] || m.hi);
+    }
+    if (candidates && candidates.length > 1) text = bestCandidate(candidates);
     stopCountdown();
     setLive(text);
     const ctx = app.ctx;
-    if (!text || !text.trim()) return sayAndShowError(t('not_clear'));
+    if (!text || !text.trim()) return opts.auto ? null : sayAndShowError(t('not_clear'));
 
     // a card is waiting for an answer
     if (ctx) {
@@ -332,8 +407,10 @@
         }
       }
       if (r.isDeny) return cancelCtx();
-      // anything else: treat as a fresh command
+      // anything else: treat as a fresh command (but never from the automatic listen after a read-back)
+      if (opts.auto) return;
     }
+    if (opts.auto) return;
     app.ctx = null;
     let r = P.parse(text, { customers: customers() });
 
@@ -984,7 +1061,7 @@
   // ---------------------------------------------------------------------------
   // Mic button: hold to talk, or tap once to talk until you pause
   // ---------------------------------------------------------------------------
-  let session = null, pressAt = 0, tapMode = false;
+  let session = null, pressAt = 0, tapMode = false, silenceTimer = null;
   function bindMic() {
     const mic = $('#mic');
     const down = async (e) => {
@@ -1000,17 +1077,25 @@
     };
     const up = async (e, force) => {
       if (!session) return;
-      if (!force && Date.now() - pressAt < 350) {       // quick tap: keep listening until tap again / pause
+      if (!force && Date.now() - pressAt < 350) {       // quick tap: keep listening until a pause or a second tap
         tapMode = true;
-        if (session.ended) session.ended.then(() => { if (session && tapMode) up(e, true); });
+        const s = session;
+        if (s.ended) s.ended.then(() => { if (session === s && tapMode) up(e, true); });
+        clearInterval(silenceTimer);
+        silenceTimer = setInterval(() => {
+          if (session !== s) return clearInterval(silenceTimer);
+          const heard = s.heard ? s.heard() : 0;
+          if ((heard && Date.now() - heard > 1400) || (!heard && Date.now() - pressAt > 8000)) up(e, true);
+        }, 200);
         return;
       }
       const s = session; session = null; tapMode = false;
+      clearInterval(silenceTimer);
       setMicState('busy');
       try {
-        const { transcript, blob } = await s.stop();
+        const { transcript, candidates, blob, error } = await s.stop();
         setMicState('idle');
-        await handleUtterance(transcript, blob);
+        await handleUtterance(transcript, blob, candidates, { error });
       } catch (err) { setMicState('idle'); sayAndShowError(t('not_clear')); }
     };
     mic.addEventListener('pointerdown', down);
