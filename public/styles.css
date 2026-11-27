@@ -210,3 +210,4 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 
 .ai-note { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #eef2ff; color: #3b3f99; }
 .ai-note.fixed { background: #fff4e0; color: #8a4b00; }
+.ai-note.unsure { background: #fde8e8; color: #9b1c1c; }

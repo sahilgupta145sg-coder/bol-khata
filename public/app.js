@@ -28,7 +28,7 @@
       all_cash: 'Poora paisa cash mila — udhaar nahi', implied: 'baaki ka udhaar', old_due: 'purane baaki mein',
       mismatch: 'Hisaab mel nahi kha raha: saman {total}, cash {paid}, udhaar {credit}. Rakam check kijiye.',
       hint_title: 'Mic dabaiye aur boliye', hint_sub: 'Jaise aap grahak se baat karte hain',
-      hold: 'Dabaake boliye, phir chhodiye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…', ai_fixed: '🤖 Sarvam AI ne samjha', ai_agree: '🤖 Sarvam AI se jaancha',
+      hold: 'Dabaake boliye, phir chhodiye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…', ai_fixed: '🤖 Sarvam AI ne samjha', ai_agree: '🤖 Sarvam AI se jaancha', ai_unsure: '🤖 Sarvam AI pakka nahi — dekh ke "Sahi hai" boliye',
       type_placeholder: 'Ya yahan likhiye…', send: 'Bhejo',
       credit: 'Udhaar', payment: 'Jama', yes: '✓ Haan', no: '✗ Nahi', edit: '✎ Badlein',
       heard: 'Suna', saving_in: 'sec mein save hoga — "nahi" boliye rokne ke liye',
@@ -80,7 +80,7 @@
       all_cash: 'Paid fully in cash — no credit', implied: 'the rest, on credit', old_due: 'towards old dues',
       mismatch: 'The numbers do not add up: goods {total}, cash {paid}, credit {credit}. Please check.',
       hint_title: 'Hold the mic and speak', hint_sub: 'The way you talk to customers',
-      hold: 'Hold, speak, release', listening: 'Listening…', thinking: 'Understanding…', ai_fixed: '🤖 Understood by Sarvam AI', ai_agree: '🤖 Checked by Sarvam AI',
+      hold: 'Hold, speak, release', listening: 'Listening…', thinking: 'Understanding…', ai_fixed: '🤖 Understood by Sarvam AI', ai_agree: '🤖 Checked by Sarvam AI', ai_unsure: '🤖 Sarvam AI is not sure — check and say "Correct"',
       type_placeholder: 'Or type here…', send: 'Send',
       credit: 'Credit', payment: 'Paid', yes: '✓ Yes', no: '✗ No', edit: '✎ Edit',
       heard: 'Heard', saving_in: 's to auto-save — say "no" to stop',
@@ -479,8 +479,9 @@
     const money = ['credit', 'payment', 'multi', 'unknown'].includes(r.intent) || r.confidence < 0.85;
     if (app.config.llm && money && r.intent !== 'add_phone' && !r.isConfirm && !r.isDeny) {
       setLive(text + '  · ' + t('thinking'));
-      const ai = await askAi(text);
-      if (ai) r = reconcileAi(r, ai, text);
+      // two independent reads at the same time: an AI that disagrees with the rules must agree with itself
+      const [a1, a2] = await Promise.all([askAi(text), askAi(text)]);
+      if (a1 || a2) r = reconcileAi(r, [a1, a2].filter(Boolean), text);
     }
     r.blob = blob;
     r.audioPromise = blob && blob.size > 1500 ? uploadAudio(blob) : null;
@@ -507,16 +508,21 @@
   }
   const sameEffect = (a, b) => { const ka = Object.keys(a).filter((k) => Math.abs(a[k]) > 0.01), kb = Object.keys(b).filter((k) => Math.abs(b[k]) > 0.01); return ka.length === kb.length && ka.every((k) => Math.abs(a[k] - (b[k] || 0)) < 0.5); };
 
-  function reconcileAi(r, ai, text) {
-    if (ai.intent !== 'entries') {
+  function reconcileAi(r, ais, text) {
+    const money = ais.filter((a) => a.intent === 'entries');
+    if (!money.length) {
       // the rules already know questions and reminders; the AI only helps when they are lost
-      return r.intent === 'unknown' ? mergeLlm(r, ai) : r;
+      return r.intent === 'unknown' ? mergeLlm(r, ais[0]) : r;
     }
-    const fromAiR = fromAi(ai, r, text);
-    if (!fromAiR) return r;
-    if (sameEffect(ledgerEffect(r), ledgerEffect(fromAiR))) { r.aiNote = 'agree'; return r; }
-    fromAiR.aiNote = 'fixed';
-    return fromAiR;
+    const reads = money.map((a) => fromAi(a, r, text)).filter(Boolean);
+    if (!reads.length) return r;
+    const ruleFx = ledgerEffect(r);
+    if (reads.some((x) => sameEffect(ruleFx, ledgerEffect(x)))) { r.aiNote = 'agree'; return r; }
+    if (reads.length === 2 && sameEffect(ledgerEffect(reads[0]), ledgerEffect(reads[1]))) { reads[0].aiNote = 'fixed'; return reads[0]; }
+    // AI and rules disagree and the AI is not sure either: keep the rules, but never auto-save
+    r.confidence = Math.min(r.confidence, 0.8);
+    r.aiNote = 'unsure';
+    return r;
   }
 
   // Turns the AI's entries into the same shape the cards use, refusing anything that was not said
@@ -529,6 +535,13 @@
     for (const a of spoken) for (const b of spoken) { if (a > b) allowed.add(Math.round((a - b) * 100)); allowed.add(Math.round((a + b) * 100)); }
     for (const a of spoken) { allowed.add(Math.round(a * 50)); }                 // "aadha diya": half of a spoken amount
     if (!ents.every((e) => allowed.has(Math.round(Number(e.amount) * 100)))) return null;     // an amount nobody said
+    if (ents.some((e) => e.type === 'cash_for_goods')) {
+      const pairSums = new Set(spoken.map((v) => Math.round(v * 100)));
+      spoken.forEach((a, i) => spoken.forEach((b, j) => { if (i < j) pairSums.add(Math.round((a + b) * 100)); }));
+      const byWho = {};
+      for (const e of ents) if (e.type !== 'payment') { const k = String(e.customer_name || ai.customer_name || ''); byWho[k] = (byWho[k] || 0) + Number(e.amount); }
+      if (!Object.values(byWho).every((sum) => pairSums.has(Math.round(sum * 100)))) return null;   // goods total that nobody said
+    }
     const ruleTx = r.intent === 'multi' ? r.transactions : [r];
     const ruleWho = ruleTx.find((x) => x.customer || x.newName || (x.candidates && x.candidates.length > 1)) || {};
     let prev = null;
@@ -551,7 +564,7 @@
       }
       if (!who.customer && !who.newName && !(who.candidates && who.candidates.length)) return null;
       prev = who;
-      const items = (Array.isArray(e.items) ? e.items : []).filter((it) => it && it.name).map((it) => ({ qty: it.qty != null && !isNaN(it.qty) ? Number(it.qty) : null, unit: it.unit || '', name: String(it.name) }));
+      const items = (Array.isArray(e.items) ? e.items : []).filter((it) => it && it.name && !/^(goods|items?|saman|samaan|stuff|groceries|things|sauda|माल|सामान)$/i.test(String(it.name).trim())).map((it) => ({ qty: it.qty != null && !isNaN(it.qty) ? Number(it.qty) : null, unit: it.unit || '', name: String(it.name) }));
       tx.push({ intent: e.type === 'credit' ? 'credit' : 'payment', amount: Number(e.amount), items, breakdown: null, customer: who.customer, newName: who.newName, candidates: who.candidates,
         flags: Object.assign({}, who.flags, e.type === 'cash_for_goods' ? { cashForPurchase: true } : {}), cashForPurchase: e.type === 'cash_for_goods' });
     }
@@ -704,7 +717,7 @@
       ${balanceLine(before, r.amount, r.intent)}
       ${alert ? `<div class="alert">⚠️ ${esc(alert)}</div>` : ''}
       ${r.text ? `<div class="heard">🎙 ${t('you_said')}: “${esc(r.text)}”</div>` : ''}
-      ${r.aiNote ? `<div class="ai-note ${r.aiNote}">${t(r.aiNote === 'fixed' ? 'ai_fixed' : 'ai_agree').replace('Sarvam AI', app.config.ai === 'sarvam' ? 'Sarvam AI' : 'AI')}</div>` : ''}
+      ${r.aiNote ? `<div class="ai-note ${r.aiNote}">${t(r.aiNote === 'fixed' ? 'ai_fixed' : r.aiNote === 'unsure' ? 'ai_unsure' : 'ai_agree').replace('Sarvam AI', app.config.ai === 'sarvam' ? 'Sarvam AI' : 'AI')}</div>` : ''}
       ${auto ? `<div class="countdown"><div id="cdbar"></div></div><div class="countdown-label" id="cdlabel"></div>` : ''}
       <div class="actions two">
         <button class="btn yes" data-act="confirm" ${r.amount == null ? 'disabled' : ''}>${t('right')}</button>
@@ -808,7 +821,7 @@
       </div>`).join('')}
       ${r.mismatch ? `<div class="alert">⚠️ ${esc(t('mismatch', { total: rupees(r.mismatch.total), paid: rupees(r.mismatch.paid), credit: rupees(r.mismatch.credit) }))}</div>` : ''}
       ${r.text ? `<div class="heard">🎙 ${t('you_said')}: “${esc(r.text)}”</div>` : ''}
-      ${r.aiNote ? `<div class="ai-note ${r.aiNote}">${t(r.aiNote === 'fixed' ? 'ai_fixed' : 'ai_agree').replace('Sarvam AI', app.config.ai === 'sarvam' ? 'Sarvam AI' : 'AI')}</div>` : ''}
+      ${r.aiNote ? `<div class="ai-note ${r.aiNote}">${t(r.aiNote === 'fixed' ? 'ai_fixed' : r.aiNote === 'unsure' ? 'ai_unsure' : 'ai_agree').replace('Sarvam AI', app.config.ai === 'sarvam' ? 'Sarvam AI' : 'AI')}</div>` : ''}
       <div class="actions two">
         <button class="btn yes" data-act="confirm" ${missing ? 'disabled' : ''}>${t('right')}</button>
         <button class="btn no" data-act="cancel">${t('wrong')}</button>
