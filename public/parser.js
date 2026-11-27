@@ -187,7 +187,19 @@
     'maine', 'mene', 'humne', 'hamne', 'mujhe', 'phir', 'fir', 'baad', 'pehle', 'tab', 'jab', 'lekin', 'par', 'magar', 'or', 'aur', 'saath', 'sath',
     'hue', 'hua', 'huye', 'hui', 'huyi', 'hoga', 'hogi', 'honge', 'rahe', 'raha', 'rahi', 'reh', 'rah', 'bache', 'bacha', 'bachi', 'gai', 'gae',
     'kiye', 'kiya', 'ki', 'kar', 'karke', 'diye', 'liye', 'wapas', 'abhi', 'turant', 'nakad', 'cash', 'online', 'upi', 'paytm', 'gpay', 'phonepe',
-    'kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'liya', 'li', 'le', 'lekar', 'mangaya', 'mangwaya', 'becha', 'diya']);
+    'kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'liya', 'li', 'le', 'lekar', 'mangaya', 'mangwaya', 'becha', 'diya',
+    // fillers people start sentences with
+    'acha', 'accha', 'achha', 'achchha', 'chalo', 'suno', 'arre', 'are', 'dekho', 'bas', 'ab', 'haanji', 'hmm', 'umm', 'matlab', 'yani', 'yaani', 'likhna', 'note', 'lijiye']);
+  // Pronouns in all their forms (जिसमें, जिसने, उसने, उनको, इसमें, आपने ...): generated, so none slips through
+  const FUNCTION = (() => {
+    const bases = ['jis', 'jin', 'jinh', 'kis', 'kin', 'kinh', 'us', 'un', 'unh', 'is', 'in', 'inh', 'mujh', 'tujh', 'ham', 'hum', 'tum', 'aap', 'ap', 'mai', 'main', 'mein', 'me', 'wah', 'vah', 'woh', 'voh', 'vo', 'wo', 'yah', 'yeh', 'ye', 'koi', 'kuch', 'sab', 'apn', 'mer', 'ter', 'hamar', 'tumhar', 'uss', 'iss', 'jiss', 'kiss'];
+    const ends = ['', 'a', 'e', 'i', 'o', 'ne', 'ane', 'ka', 'aka', 'ki', 'aki', 'ke', 'ake', 'ko', 'ako', 'me', 'men', 'mein', 'amen', 'amein', 'ame', 'se', 'ase', 'par', 'apar', 'pe', 'ape', 'hi', 'ahi', 'nhe', 'nhone', 'hone', 'ahone'];
+    const set = new Set();
+    for (const b of bases) for (const e of ends) set.add(canonical(b + e));
+    return set;
+  })();
+  const isFunctionWord = (t) => FUNCTION.has(t.c);
+  const CASE_MARKERS = ['ne', 'ko', 'ka', 'ki', 'ke'];
   // words that mark a purchase: "500 ka saman kharida", "cheeni khareedi"
   const PURCHASE = makeSet(['kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'bought', 'purchase', 'purchased', 'saman', 'samaan', 'sauda']);
   // "300 udhaar hue / ho gaye / baaki rahe": the rest of a purchase became credit
@@ -498,14 +510,21 @@
     const numberIdx = new Set();
     for (const g of numberGroups(tokens)) for (let k = g.start; k <= g.end; k++) numberIdx.add(k);
     const span = [];
+    let spanStart = -1, spanEnd = -1;
     for (let k = 0; k < tokens.length; k++) {
       const t = tokens[k];
       if (!span.length && (KW.credit.has(t.raw) || KW.payment.has(t.raw))) break;   // nothing after "udhaar"/"diye" is a name
+      if (isFunctionWord(t)) { if (span.length) break; continue; }
       const stop = numberIdx.has(k) || isKeyword(t.raw) || PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || CONFIRM.has(t.raw) || DENY.has(t.raw) || REPEAT.has(t.c) || GOODS.has(t.raw) || KW.total.has(t.raw) || KW.full.has(t.raw) || PURCHASE.has(t.raw) || UNITS.has(t.raw);
       if (stop) { if (span.length) break; continue; }
-      span.push(t.raw);
+      if (!span.length) spanStart = k;
+      span.push(t.raw); spanEnd = k;
       if (span.length >= 3) break;
     }
+    // only filler words (aaj, abhi, ji...) may come before a new customer's name
+    const atStart = spanStart >= 0 && tokens.slice(0, spanStart).every((t) => PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || isFunctionWord(t) || CONFIRM.has(t.raw));
+    const nextTok = tokens[spanEnd + 1];
+    const followedByMarker = !!nextTok && (CASE_MARKERS.includes(nextTok.c) || HONORIFICS.has(nextTok.raw) || !!numberValueOf(nextTok));
     const nameIntents = ['credit', 'payment', 'balance_query', 'reminder', 'add_phone', 'unknown'];
     if (span.length && nameIntents.includes(result.intent)) {
       let m = matchCustomer(span, customers);
@@ -517,7 +536,11 @@
       if (m.best) result.customer = { id: m.best.customer.id, name: m.best.customer.display_name || m.best.customer.english_name, score: Math.round(m.best.score * 100) / 100 };
       result.candidates = m.candidates.map((s) => ({ id: s.customer.id, name: s.customer.display_name || s.customer.english_name, score: Math.round(s.score * 100) / 100 }));
       if (m.ambiguous) result.flags.ambiguous = true;
-      if (!m.best && !m.ambiguous) { result.newName = titleCase(span.map((w) => displayWord(w, shown))); result.flags.newCustomer = true; }
+      if (!m.best && !m.ambiguous) {
+        if (atStart || (opts.laterClause && followedByMarker)) { result.newName = titleCase(span.map((w) => displayWord(w, shown))); result.flags.newCustomer = true; }
+        result.newNameAtStart = atStart;
+        result.newNameMarked = followedByMarker;
+      }
     }
 
     // confidence: how sure are we that this is exactly what the owner meant
@@ -582,7 +605,8 @@
     const clauses = clauseToks.map((c) => c.map((t) => t.raw).join(' '));
     if (clauses.length < 2) return whole;
     const parts = clauses.map((c, i) => {
-      const r = parseOne(c, Object.assign({}, opts, { sourceText: text }));
+      const r = parseOne(c, Object.assign({}, opts, { sourceText: text, laterClause: i > 0 }));
+      if (i > 0 && r.newName && !(r.newNameAtStart && r.newNameMarked)) { r.newName = null; r.flags = Object.assign({}, r.flags, { newCustomer: false }); }
       const ct = clauseToks[i];
       // "500 ka saman kharida": the price of today's goods, not a payment and not yet credit
       r.isPurchase = ct.some((t) => PURCHASE.has(t.raw) || PURCHASE_VERB.has(t.raw) || t.c === 'legaye' || ['liya', 'liye', 'li'].includes(t.c)) && !ct.some((t) => STRONG_CREDIT.includes(canonical(t.raw)) || (KW.payment.has(t.raw)));
