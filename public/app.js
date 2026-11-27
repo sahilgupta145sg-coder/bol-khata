@@ -1470,7 +1470,7 @@
     try {
       const res = await Promise.race([post('/api/ask', { text, lang: app.state.shop.language }), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 9000))]);
       if (!res || !res.answer) throw new Error('empty');
-      app.failures = 0; app.ctx = null;
+      app.failures = 0; app.ctx = null; setLive(text);
       renderStage(`<div class="card"><div class="msg">${esc(res.answer)}</div><div class="ai-note">${t('ai_answer').replace('Sarvam AI', app.config.ai === 'sarvam' ? 'Sarvam AI' : 'AI')}</div></div>`);
       return speak(res.answer);
     } catch (e) { return null; }

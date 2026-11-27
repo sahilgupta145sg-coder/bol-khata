@@ -509,6 +509,12 @@
       result.intent = 'payment'; result.flags.fullPayment = true;
     }
 
+    // "Kisne sabse lambe samay se paise nahi diye?" is a question, not an entry: no amount + a question word
+    const QWORDS = ['kisne', 'kisko', 'kiska', 'kiski', 'kiske', 'kaun', 'kab', 'kitna', 'kitne', 'kitni', 'kya', 'kaise', 'kyun', 'kyon', 'who', 'when', 'how', 'what', 'which', 'whom'];
+    if (['credit', 'payment'].includes(result.intent) && result.amount == null && !result.flags.fullPayment && tokens.some((t) => QWORDS.includes(t.c) || QWORDS.includes(t.raw))) {
+      result.intent = 'unknown'; result.newName = null; result.flags.newCustomer = false; result.confidence = 0.3;
+    }
+
     if (result.intent === 'add_phone') {
       result.amount = null; result.items = [];
       result.phoneCheck = validatePhone(phoneDigits);
