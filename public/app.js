@@ -65,6 +65,8 @@
       engine_title: 'Awaaz ka engine', setup_title: 'Namaste! Bol-Khata mein swagat hai', setup_lang: 'Apni bhasha chuniye',
       setup_shop: 'Dukaan ka naam boliye ya likhiye', setup_start: 'Meri dukaan shuru karein', setup_demo: 'Pehle demo dekhein',
       setup_upi: 'UPI ID (paise lene ke liye, zaroori nahi)', setup_need_name: 'Dukaan ka naam boliye ya likhiye.', setup_speak: '🎙 Boliye',
+      setup_need_upi: 'UPI ID boliye ya likhiye, taaki grahak seedhe paise bhej sakein. Nahi hai to phir se "Meri dukaan shuru karein" dabaiye.',
+      setup_bad_upi: 'UPI ID sahi nahi lag rahi. Aise boliye: sharma store at the rate okaxis. Ya likh dijiye.',
       setup_done: '{name} ka khata taiyaar hai. Mic dabaiye aur pehli entry boliye.', wa_title: 'WhatsApp message taiyaar', wa_send: '📲 WhatsApp par bhejein',
       wa_hint: 'Button dabaiye, WhatsApp khulega. Wahan Send dabaiye.', reset_title: 'Nayi shuruaat', reset_empty: 'Khaali khata shuru karein', reset_demo: 'Demo data wapas laayein',
       reset_confirm: 'Saara hisaab mit jayega. Pakka?', reset_done: 'Ho gaya.', upi_label: 'UPI ID',
@@ -122,6 +124,8 @@
       engine_title: 'Speech engine', setup_title: 'Welcome to Bol-Khata', setup_lang: 'Choose your language',
       setup_shop: 'Say or type your shop name', setup_start: 'Start my shop', setup_demo: 'See the demo first',
       setup_upi: 'UPI ID (to receive payments, optional)', setup_need_name: 'Please say or type your shop name.', setup_speak: '🎙 Speak',
+      setup_need_upi: 'Say or type your UPI ID, so customers can pay you directly. No UPI ID? Tap "Start my shop" again.',
+      setup_bad_upi: 'That UPI ID does not look right. Say it like: sharma store at the rate okaxis. Or type it.',
       setup_done: 'The khata for {name} is ready. Hold the mic and say your first entry.', wa_title: 'WhatsApp message ready', wa_send: '📲 Send on WhatsApp',
       wa_hint: 'Tap the button, WhatsApp opens, then press Send there.', reset_title: 'Start afresh', reset_empty: 'Start an empty khata', reset_demo: 'Bring back demo data',
       reset_confirm: 'All entries will be deleted. Sure?', reset_done: 'Done.', upi_label: 'UPI ID',
@@ -1758,13 +1762,15 @@
     let lang = app.state.shop.language || 'hi';
     let shopName = app.state.shop.demo ? '' : app.state.shop.name, upi = app.state.shop.demo ? '' : (app.state.shop.upi_id || '');
     const keep = () => { const a = $('#setupShop'), b = $('#setupUpi'); if (a) shopName = a.value; if (b) upi = b.value; };
+    let upiAsked = false;
     const draw = () => {
       ov.innerHTML = `<div class="sheet"><h2>${t('setup_title')}</h2><div class="note">${t('setup_lang')}</div>
         <div class="langs">${LANGS.map((l) => `<button class="lang ${l.code === lang ? 'on' : ''}" data-lang="${l.code}" ${l.needsKey && !app.config.keys.sarvam ? 'disabled' : ''}>${l.label}<small>${l.sub}${l.needsKey && !app.config.keys.sarvam ? ' · ' + t('needs_key') : ''}</small></button>`).join('')}</div>
         <div class="form" style="box-shadow:none;background:none;padding:0">
           <label>${t('setup_shop')}</label>
           <div class="typebox" style="margin:0"><input id="setupShop" value="${esc(shopName)}" placeholder="${uiLang() === 'en' ? 'e.g. Sharma General Store' : 'Jaise: Sharma General Store'}" autocomplete="off"><button class="btn small primary" data-setup="speak" type="button">${t('setup_speak')}</button></div>
-          <label>${t('setup_upi')}</label><input id="setupUpi" value="${esc(upi)}" placeholder="dukaan@upi" autocomplete="off" inputmode="email">
+          <label>${t('setup_upi')}</label>
+          <div class="typebox" style="margin:0"><input id="setupUpi" value="${esc(upi)}" placeholder="dukaan@upi" autocomplete="off" inputmode="email"><button class="btn small primary" data-setup="speak-upi" type="button">${t('setup_speak')}</button></div>
         </div>
         <div class="actions two"><button class="btn yes" data-setup="start">${t('setup_start')}</button><button class="btn ghost" data-setup="demo">${t('setup_demo')}</button></div></div>`;
     };
@@ -1783,21 +1789,32 @@
       const s = e.target.closest('[data-setup]');
       if (!s) return;
       keep();
-      if (s.dataset.setup === 'speak') {
-        // say the shop name: tap, speak, it stops on a pause
+      if (s.dataset.setup === 'speak' || s.dataset.setup === 'speak-upi') {
+        // say the shop name or the UPI ID: tap, speak, it stops on a pause
+        const isUpiField = s.dataset.setup === 'speak-upi';
+        const field = isUpiField ? '#setupUpi' : '#setupShop';
         s.disabled = true; s.textContent = '…';
         try {
-          const sess = await startListening((p) => { const a = $('#setupShop'); if (a) a.value = p; }, { auto: true });
+          const sess = await startListening((p) => { const a = $(field); if (a) a.value = isUpiField ? P.normalizeUpi(p) : p; }, { auto: true });
           await Promise.race([sess.ended || new Promise((r) => setTimeout(r, 4000)), new Promise((r) => setTimeout(r, 8000))]);
           const { transcript } = await sess.stop();
-          if (transcript) { shopName = transcript.replace(/[।.]+$/, '').trim(); const a = $('#setupShop'); if (a) a.value = shopName; }
+          if (transcript) {
+            const v = isUpiField ? P.normalizeUpi(transcript) : transcript.replace(/[।.]+$/, '').trim();
+            if (isUpiField) upi = v; else shopName = v;
+            const a = $(field); if (a) a.value = v;
+            if (isUpiField && !P.isUpi(v)) { toast(t('setup_bad_upi')); speak(t('setup_bad_upi')); }
+          }
         } catch (err) { toast(t('no_mic')); }
         s.disabled = false; s.textContent = t('setup_speak');
         return;
       }
       const name = shopName.trim();
       if (s.dataset.setup === 'start') {
-        if (!name) { toast(t('setup_need_name')); speak(t('setup_need_name')); const a = $('#setupShop'); if (a) a.focus(); return; }
+        const focus = (sel) => { const a = $(sel); if (a) a.focus(); };
+        if (!name) { toast(t('setup_need_name')); speak(t('setup_need_name')); focus('#setupShop'); return; }
+        upi = P.normalizeUpi(upi);
+        if (upi && !P.isUpi(upi)) { toast(t('setup_bad_upi')); speak(t('setup_bad_upi')); focus('#setupUpi'); return; }
+        if (!upi && !upiAsked) { upiAsked = true; toast(t('setup_need_upi')); speak(t('setup_need_upi')); focus('#setupUpi'); return; }
         app.state = await post('/api/reset', { confirm: 'yes', demo: false, name, language: lang, upi_id: upi.trim() });
       } else {
         app.state = await post('/api/shop', { language: lang });

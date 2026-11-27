@@ -736,6 +736,13 @@
     return null;
   }
   const TRAIL_VERBS = /\s+(rakho|rakhiye|rakh do|rakhdo|karo|kar do|kardo|kijiye|hai|he|h|badlo|badal do|set karo|please|plz|रखो|रखिए|रख दो|करो|कर दो|है|बदलो|बदल दो)\s*[.।!]*$/i;
+  // "sharma store at the rate okaxis" -> "sharmastore@okaxis"
+  function normalizeUpi(text) {
+    return String(text || '').replace(TRAIL_VERBS, '').replace(TRAIL_VERBS, '').toLowerCase()
+      .replace(/\s*(at the rate of|at the rate|at sign|at|एट द रेट|एट द रेट ऑफ|एट|@)\s*/g, '@')
+      .replace(/\s*(dot|डॉट)\s*/g, '.').replace(/[\s।]+/g, '').replace(/\.+$/, '');
+  }
+  const isUpi = (v) => /^[a-z0-9.\-_]{2,}@[a-z]{2,}$/.test(String(v || ''));
   function parseCommand(text) {
     const raw = String(text || '').trim();
     if (!raw) return null;
@@ -758,9 +765,8 @@
     const moneyWord = tokens.some((t) => KW.payment.has(t.raw) || KW.credit.has(t.raw)) || /\b(se|से|from|via|by)\b/i.test(raw.replace(/.*?(upi|यूपीआई)/i, ''));
     m = moneyWord ? null : raw.match(/(?:upi|यूपीआई)\s*(?:id|आईडी|i\s?d)\s*(?:hai|है|is|to|ko|को|badlo|change to|set to)?\s*(.+)$/i);
     if (m) {
-      let v = m[1].replace(TRAIL_VERBS, '').replace(TRAIL_VERBS, '').toLowerCase()
-        .replace(/\s*(at the rate of|at the rate|at sign|at|एट द रेट|एट|@)\s*/g, '@').replace(/\s+dot\s+/g, '.').replace(/\s+/g, '');
-      return { cmd: 'set_upi', upi: v, valid: /^[a-z0-9.\-_]{2,}@[a-z]{2,}$/.test(v) };
+      const v = normalizeUpi(m[1]);
+      return { cmd: 'set_upi', upi: v, valid: isUpi(v) };
     }
     const toks = tokens.map((t) => t.c);
     const hasW = (...ws) => ws.some((w) => toks.includes(canonical(w)) || words.includes(w));
@@ -809,7 +815,7 @@
 
   return {
     parse, parseCorrection, pickCandidate, extractPhoneDigits, validatePhone, parseHalfCorrection,
-    speakDigits, transliterate, canonical, skeleton, similarity, numberGroups, tokenize, matchCustomer, parseCommand,
+    speakDigits, transliterate, canonical, skeleton, similarity, numberGroups, tokenize, matchCustomer, parseCommand, normalizeUpi, isUpi,
     isConfirm: (t) => parse(t).isConfirm, isDeny: (t) => parse(t).isDeny
   };
 });
