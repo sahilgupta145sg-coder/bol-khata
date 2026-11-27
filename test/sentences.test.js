@@ -19,6 +19,18 @@ function ledgerEffect(r) {
 }
 const S = [
   // [sentence, expected effect, note]
+  // English (word order: the amount comes after the verb)
+  ['Khushi paid me 500 rupees and owes 500 more.', { 'Khushi': 500 }],
+  ['Khushi paid 500 and 500 is pending', { 'Khushi': 500 }],
+  ['Khushi paid 500, balance 500 on credit', { 'Khushi': 500 }],
+  ['Khushi bought groceries for 1000, paid 500', { 'Khushi': 500 }],
+  ['Rakesh took goods worth 800, paid 300, rest on credit', { 'Rakesh Sharma': 500 }],
+  ['Verma ji paid 500 and took 200 on credit', { 'Verma ji': -300 }],
+  ['Rakesh paid 300 and Verma ji took 200 on credit', { 'Rakesh Sharma': -300, 'Verma ji': 200 }],
+  ['Give Verma ji 200 on credit', { 'Verma ji': 200 }],
+  ["Add 150 to Rakesh's account", { 'Rakesh Sharma': 150 }],
+  ['Verma ji owes 300', { 'Verma ji': 300 }],
+  ['Verma ji gave me 500', { 'Verma ji': -500 }],
   ['खुशी गुप्ता ने 200 ग्राम चीनी खरीदी जिसके उसने 200 रुपये दिए और 300 उधार हुए।', { 'खुशी गुप्ता': 300 }],
   ['राकेश शर्मा ने 300 दिए, 500 उधार।', { 'Rakesh Sharma': 200 }],
   ['राकेश शर्मा ने 500 का सामान खरीदा, 200 दिए, 300 उधार हुए।', { 'Rakesh Sharma': 300 }],

@@ -166,8 +166,8 @@
   const UNITS = makeSet(['kilo', 'kg', 'kilogram', 'gram', 'gm', 'grams', 'litre', 'liter', 'ltr', 'litar', 'packet', 'paket', 'paiket', 'pack', 'dozen', 'darjan', 'piece', 'pcs', 'pis', 'peti', 'bori', 'bottle', 'botal', 'dibba', 'dabba', 'box'], true);
   const MONEY = makeSet(['rupaye', 'rupay', 'rupiya', 'rupees', 'rupee', 'rs', 'rupe', 'rupaiya'], true);
   const KW = {
-    credit: makeSet(['udhaar', 'udhar', 'udhari', 'credit', 'khate', 'khata', 'likho', 'likh', 'likhna', 'likhiye', 'liya', 'liye', 'lekar', 'legaye', 'baki', 'baaki', 'loan', 'borrowed', 'owes', 'owe', 'took', 'due'], true),
-    payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid', 'chukta', 'clear', 'cleared', 'bheje', 'bheja', 'bhejaa', 'bhejo', 'transfer', 'transferred', 'sent', 'mila', 'aaya', 'aaye', 'aya'], true),
+    credit: makeSet(['udhaar', 'udhar', 'udhari', 'credit', 'khate', 'khata', 'likho', 'likh', 'likhna', 'likhiye', 'liya', 'liye', 'lekar', 'legaye', 'baki', 'baaki', 'loan', 'borrowed', 'owes', 'owe', 'owed', 'took', 'due', 'dues', 'pending', 'outstanding'], true),
+    payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid', 'chukta', 'clear', 'cleared', 'bheje', 'bheja', 'bhejaa', 'bhejo', 'transfer', 'transferred', 'sent', 'mila', 'aaya', 'aaye', 'aya', 'pays', 'paying', 'gives', 'deposited', 'settled'], true),
     query: makeSet(['kitna', 'kitne', 'kitni', 'kiska', 'kiske', 'kiski', 'kaun', 'balance', 'bakaya', 'bacha', 'batao', 'bataiye']),
     reminder: makeSet(['yaad', 'yad', 'remind', 'reminder', 'tagada', 'takaja'], true),
     undo: makeSet(['hatao', 'hata', 'hatado', 'mitao', 'mita', 'delete', 'galti', 'pichla', 'pichli', 'pichhla'], true),
@@ -176,7 +176,7 @@
     top: makeSet(['sabse', 'sabsay', 'most', 'jyada', 'zyada', 'jada']),
     today: makeSet(['aaj', 'aj', 'today']),
     total: makeSet(['kul', 'total', 'milake', 'milakar', 'jodkar', 'sab milake']),
-    full: makeSet(['pura', 'poora', 'pure', 'poore', 'sara', 'saara', 'full', 'clear', 'chukta', 'khatam', 'sab'])
+    full: makeSet(['pura', 'poora', 'pure', 'poore', 'sara', 'saara', 'full', 'clear', 'cleared', 'settled', 'chukta', 'khatam', 'sab', 'everything', 'entire', 'whole'])
   };
   const CONFIRM = makeSet(['haan', 'han', 'ha', 'haa', 'hn', 'theek', 'thik', 'sahi', 'ok', 'okay', 'yes', 'bilkul', 'correct', 'right', 'save', 'done', 'hanji', 'ji']);
   const DENY = makeSet(['nahi', 'nahin', 'nai', 'na', 'no', 'galat', 'cancel', 'mat', 'ruko', 'wrong', 'nope']);
@@ -189,7 +189,11 @@
     'kiye', 'kiya', 'ki', 'kar', 'karke', 'diye', 'liye', 'wapas', 'abhi', 'turant', 'nakad', 'cash', 'online', 'upi', 'paytm', 'gpay', 'phonepe',
     'kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'liya', 'li', 'le', 'lekar', 'mangaya', 'mangwaya', 'becha', 'diya',
     // fillers people start sentences with
-    'acha', 'accha', 'achha', 'achchha', 'chalo', 'suno', 'arre', 'are', 'dekho', 'bas', 'ab', 'haanji', 'hmm', 'umm', 'matlab', 'yani', 'yaani', 'likhna', 'note', 'lijiye']);
+    'acha', 'accha', 'achha', 'achchha', 'chalo', 'suno', 'arre', 'are', 'dekho', 'bas', 'ab', 'haanji', 'hmm', 'umm', 'matlab', 'yani', 'yaani', 'likhna', 'note', 'lijiye',
+    // English: commands, pronouns, helpers and linking words
+    'give', 'add', 'put', 'write', 'mark', 'enter', 'record', 'take', 'make', 'for', 'from', 'of', 'on', 'at', 'in', 'into', 'a', 'an', 'it', 'its', 'that', 'this', 'with', 'by', 'as', 'so', 'then', 'which', 'who', 'what',
+    'i', 'me', 'my', 'he', 'she', 'his', 'her', 'him', 'they', 'them', 'their', 'we', 'us', 'our', 'you', 'your', 'has', 'have', 'had', 'was', 'were', 'will', 'would', 'should', 'just', 'also', 'still', 'now', 'yesterday', 'kindly',
+    'account', 'worth', 'more', 'rest', 'remaining', 'left', 'balance', 'total', 'amount', 'money', 'items', 'goods', 'groceries', 'stuff', 'things', 'today']);
   // Pronouns in all their forms (जिसमें, जिसने, उसने, उनको, इसमें, आपने ...): generated, so none slips through
   const FUNCTION = (() => {
     const bases = ['jis', 'jin', 'jinh', 'kis', 'kin', 'kinh', 'us', 'un', 'unh', 'is', 'in', 'inh', 'mujh', 'tujh', 'ham', 'hum', 'tum', 'aap', 'ap', 'mai', 'main', 'mein', 'me', 'wah', 'vah', 'woh', 'voh', 'vo', 'wo', 'yah', 'yeh', 'ye', 'koi', 'kuch', 'sab', 'apn', 'mer', 'ter', 'hamar', 'tumhar', 'uss', 'iss', 'jiss', 'kiss'];
@@ -201,7 +205,11 @@
   const isFunctionWord = (t) => FUNCTION.has(t.c);
   const CASE_MARKERS = ['ne', 'ko', 'ka', 'ki', 'ke'];
   // words that mark a purchase: "500 ka saman kharida", "cheeni khareedi"
-  const PURCHASE = makeSet(['kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'bought', 'purchase', 'purchased', 'saman', 'samaan', 'sauda']);
+  const PURCHASE = makeSet(['kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'bought', 'purchase', 'purchased', 'saman', 'samaan', 'sauda', 'goods', 'groceries', 'items', 'stuff']);
+  // English: "owes 500 more", "500 is pending", "rest on credit": what is left of today's purchase
+  const REMAINDER = makeSet(['more', 'pending', 'remaining', 'left', 'balance', 'rest', 'outstanding', 'still']);
+  // English verbs put the amount AFTER them ("paid 500"); Hindi puts it before ("500 diye")
+  const AMOUNT_AFTER = makeSet(['paid', 'pays', 'paying', 'gave', 'gives', 'given', 'owes', 'owe', 'owed', 'bought', 'purchased', 'took', 'received', 'returned', 'repaid', 'sent', 'transferred', 'deposited', 'borrowed']);
   // "300 udhaar hue / ho gaye / baaki rahe": the rest of a purchase became credit
   const BECAME = makeSet(['hue', 'hua', 'huye', 'hui', 'huyi', 'hoga', 'rahe', 'raha', 'rahi', 'bache', 'bacha', 'bachi', 'reh', 'gaye', 'gaya']);
   // verbs after which "do" means "give/do it", not the number 2
@@ -220,6 +228,7 @@
   // ---------------------------------------------------------------------------
   function tokenize(text) {
     const t = transliterate(String(text || ''))
+      .replace(/([A-Za-z])['’]s\b/g, '$1')        // Rakesh's -> Rakesh
       .replace(/₹\s*/g, ' rs ')
       .replace(/(\d),(?=\d)/g, '$1')          // 1,200 -> 1200
       .replace(/(\d)\s*\/-/g, '$1')            // 340/- -> 340
@@ -587,6 +596,19 @@
     for (let k = 0; k < tokens.length; k++) {
       cur.push(tokens[k]);
       if (!isTxKeyword(tokens[k])) continue;
+      if (AMOUNT_AFTER.has(tokens[k].raw) && !cur.some((t) => numberValueOf(t))) {
+        // "paid me 500 rupees | and owes 500 more": take the amount that follows the verb
+        let m = k + 1, got = false;
+        while (m < tokens.length && !isTxKeyword(tokens[m])) {
+          const num = !!numberValueOf(tokens[m]);
+          if (got && !num && !MONEY.has(tokens[m].raw)) break;
+          if (num) got = true;
+          cur.push(tokens[m]); m++;
+        }
+        k = m - 1;
+        clauses.push(cur); cur = [];
+        continue;
+      }
       // keep the words that finish this clause: "jama kiye", "likh do", "de diye"
       while (k + 1 < tokens.length) {
         const nx = tokens[k + 1];
@@ -618,7 +640,7 @@
       const ct = clauseToks[i];
       // "500 ka saman kharida": the price of today's goods, not a payment and not yet credit
       r.isPurchase = ct.some((t) => PURCHASE.has(t.raw) || PURCHASE_VERB.has(t.raw) || t.c === 'legaye' || ['liya', 'liye', 'li'].includes(t.c)) && !ct.some((t) => STRONG_CREDIT.includes(canonical(t.raw)) || (KW.payment.has(t.raw)));
-      r.restIsCredit = r.intent === 'credit' && r.amount == null && ct.some((t) => t.c === 'baki');   // "baaki udhaar"
+      r.restIsCredit = r.intent === 'credit' && r.amount == null && ct.some((t) => t.c === 'baki' || REMAINDER.has(t.raw));   // "baaki udhaar", "rest on credit"
       if (r.isPurchase && r.amount != null) r.intent = 'credit';
       return r;
     });
@@ -673,7 +695,8 @@
     const pays = tx.filter((p) => p.intent === 'payment'), credits = tx.filter((p) => p.intent === 'credit');
     const becameIdx = tokens.findIndex((tk, i) => (KW.credit.has(tk.raw) || tk.c === 'baki') && tokens.slice(i + 1, i + 3).some((n) => BECAME.has(n.raw)));
     const purchaseWord = tokens.some((tk) => PURCHASE.has(tk.raw));
-    if (!purchase && sameCustomer && pays.length === 1 && credits.length === 1 && (purchaseWord || becameIdx >= 0)) {
+    const remainderWord = tokens.some((tk) => REMAINDER.has(tk.raw));
+    if (!purchase && sameCustomer && pays.length === 1 && credits.length === 1 && (purchaseWord || becameIdx >= 0 || remainderWord)) {
       pays[0].cashForPurchase = true;
       pays[0].flags = Object.assign({}, pays[0].flags, { cashForPurchase: true });
     }
