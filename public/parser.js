@@ -193,7 +193,7 @@
   // Pronouns in all their forms (जिसमें, जिसने, उसने, उनको, इसमें, आपने ...): generated, so none slips through
   const FUNCTION = (() => {
     const bases = ['jis', 'jin', 'jinh', 'kis', 'kin', 'kinh', 'us', 'un', 'unh', 'is', 'in', 'inh', 'mujh', 'tujh', 'ham', 'hum', 'tum', 'aap', 'ap', 'mai', 'main', 'mein', 'me', 'wah', 'vah', 'woh', 'voh', 'vo', 'wo', 'yah', 'yeh', 'ye', 'koi', 'kuch', 'sab', 'apn', 'mer', 'ter', 'hamar', 'tumhar', 'uss', 'iss', 'jiss', 'kiss'];
-    const ends = ['', 'a', 'e', 'i', 'o', 'ne', 'ane', 'ka', 'aka', 'ki', 'aki', 'ke', 'ake', 'ko', 'ako', 'me', 'men', 'mein', 'amen', 'amein', 'ame', 'se', 'ase', 'par', 'apar', 'pe', 'ape', 'hi', 'ahi', 'nhe', 'nhone', 'hone', 'ahone'];
+    const ends = ['', 'a', 'e', 'i', 'o', 'ne', 'ane', 'ka', 'aka', 'ki', 'aki', 'ke', 'ake', 'ko', 'ako', 'me', 'men', 'mein', 'amen', 'amein', 'ame', 'se', 'ase', 'par', 'apar', 'pe', 'ape', 'hi', 'ahi', 'nhe', 'nhone', 'hone', 'ahone', 'hen', 'hein', 'hain', 'he', 'en', 'ein', 'nhen', 'nhein', 'ahen', 'ko', 'nko', 'nka', 'nki', 'nke', 'nse', 'nmen', 'nme'];
     const set = new Set();
     for (const b of bases) for (const e of ends) set.add(canonical(b + e));
     return set;
@@ -524,7 +524,8 @@
     // only filler words (aaj, abhi, ji...) may come before a new customer's name
     const atStart = spanStart >= 0 && tokens.slice(0, spanStart).every((t) => PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || isFunctionWord(t) || CONFIRM.has(t.raw));
     const nextTok = tokens[spanEnd + 1];
-    const followedByMarker = !!nextTok && (CASE_MARKERS.includes(nextTok.c) || HONORIFICS.has(nextTok.raw) || !!numberValueOf(nextTok));
+    // later in a sentence a NEW name needs "ne"/"ko" right after it ("... aur Guddu ne 100 diye")
+    const followedByMarker = !!nextTok && (opts.laterClause ? ['ne', 'ko'].includes(nextTok.c) || HONORIFICS.has(nextTok.raw) : CASE_MARKERS.includes(nextTok.c) || HONORIFICS.has(nextTok.raw) || !!numberValueOf(nextTok));
     const nameIntents = ['credit', 'payment', 'balance_query', 'reminder', 'add_phone', 'unknown'];
     if (span.length && nameIntents.includes(result.intent)) {
       let m = matchCustomer(span, customers);
