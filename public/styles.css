@@ -215,3 +215,4 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 .lang-chip { font-size: 14px; padding: 7px 12px; cursor: pointer; flex: none; }
 .help-list { margin: 10px 0 0; padding-left: 0; list-style: none; display: grid; gap: 8px; font-size: 16px; }
 .help-list li { background: #f4f1e8; border-radius: 10px; padding: 8px 12px; }
+.btn.link.flip { display:block; width:100%; text-align:left; margin-top:6px; padding:4px 0; font-size:15px; font-weight:700; color:#1b5e8c; background:none; box-shadow:none; }

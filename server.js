@@ -215,7 +215,7 @@ Entry types:
 
 Rules:
 1. Goods bought and partly paid: total 800, paid 300 -> cash_for_goods 300 + credit 500 (the rest). If the sentence says the remaining / rest / "more" / "udhaar hue" / "baaki rahe" is owed, the paid part is cash_for_goods.
-2. "X ne 300 diye, 500 udhaar" with no goods and no word for "the rest": payment 300 + credit 500.
+2. "X ne 200 diye aur 200 udhaar" in one sentence means one purchase of 400: cash_for_goods 200 + credit 200. Only when the money is said to be for OLD dues ("purane hisaab ke", "jama kiye", "chukaye", "wapas kiye") or a separate later step ("uske baad", "phir") is it payment + credit.
 3. Amounts are rupees. Quantities of goods (2 kilo, 1 packet, 200 gram) are items, never amounts. "likh do" means "write it down", not 2.
 4. Indian number words: dedh sau 150, dhai sau 250, saadhe teen sau 350, paune paanch sau 475, sava do hazaar 2250.
 5. If the person is in the known customers list, copy that name exactly. Otherwise write the name as spoken. Pronouns (usne, unhone, jiske, he, she, her) mean the person already named. Never invent a name; use null if nobody is named.
@@ -225,7 +225,8 @@ Rules:
 
 Examples:
 "Khushi paid me 500 rupees and owes 500 more" -> {"intent":"entries","customer_name":"Khushi","entries":[{"customer_name":"Khushi","type":"cash_for_goods","amount":500,"items":[]},{"customer_name":"Khushi","type":"credit","amount":500,"items":[]}],"phone":null}
-"राकेश शर्मा ने 300 दिए, 500 उधार" -> payment 300 + credit 500
+"राकेश शर्मा ने 300 दिए, 500 उधार" -> cash_for_goods 300 + credit 500
+"Verma ji ne purane hisaab ke 500 diye aur 200 udhaar" -> payment 500 + credit 200
 "Pinky ne 2 kilo cheeni li, 90 rupaye udhaar" -> credit 90 with items [{"name":"cheeni","qty":2,"unit":"kilo"}]
 "Verma ji ne poora hisaab clear kar diya" -> {"intent":"entries","entries":[],"customer_name":"Verma ji"} (full payment without an amount: leave entries empty)`;
 

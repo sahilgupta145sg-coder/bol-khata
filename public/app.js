@@ -23,7 +23,7 @@
       edit_name: '✎ Naam badlo', name_prompt: 'Grahak ka poora naam', new_tag: 'Naya grahak', add_phone_btn: '📱 Number jodein',
       multi_mile: '{amount} mile', multi_udhaar: '{amount} udhaar', multi_now: 'Ab baaki {balance}', no_due: '{name} ka koi baaki nahi hai.',
       which_row: 'Rakam badalne ke liye us line ka ✎ dabaiye.', full_pay: 'Poora hisaab',
-      cash_tag: 'Cash mila (is saman ka)', cash_note: 'Khaate mein nahi judta', purchase_line: 'Saman {total} = {cash} cash + {credit} udhaar',
+      cash_tag: 'Cash mila (is saman ka)', cash_note: 'Khaate mein nahi judta', flip_to_old: '↔ Yeh purane hisaab ka paisa tha', flip_to_cash: '↔ Yeh aaj ke saman ka cash tha', purchase_line: 'Saman {total} = {cash} cash + {credit} udhaar',
       multi_cash: '{amount} cash mile', multi_saman: 'Saman {amount}',
       all_cash: 'Poora paisa cash mila — udhaar nahi', implied: 'baaki ka udhaar', old_due: 'purane baaki mein',
       mismatch: 'Hisaab mel nahi kha raha: saman {total}, cash {paid}, udhaar {credit}. Rakam check kijiye.',
@@ -82,7 +82,7 @@
       edit_name: '✎ Edit name', name_prompt: 'Customer full name', new_tag: 'New customer', add_phone_btn: '📱 Add number',
       multi_mile: '{amount} received', multi_udhaar: '{amount} credit', multi_now: 'Now owes {balance}', no_due: '{name} owes nothing.',
       which_row: 'To change an amount, tap ✎ on that line.', full_pay: 'Full settlement',
-      cash_tag: 'Cash paid (for these goods)', cash_note: 'Not added to the khata', purchase_line: 'Goods {total} = {cash} cash + {credit} credit',
+      cash_tag: 'Cash paid (for these goods)', cash_note: 'Not added to the khata', flip_to_old: '↔ This paid old dues', flip_to_cash: '↔ This was cash for today’s goods', purchase_line: 'Goods {total} = {cash} cash + {credit} credit',
       multi_cash: '{amount} paid in cash', multi_saman: 'Goods {amount}',
       all_cash: 'Paid fully in cash — no credit', implied: 'the rest, on credit', old_due: 'towards old dues',
       mismatch: 'The numbers do not add up: goods {total}, cash {paid}, credit {credit}. Please check.',
@@ -859,6 +859,8 @@
       }
       g.rows.push(Object.assign({ i }, tx));
     });
+    // a payment can be switched to "cash for today's goods" when the same person also took udhaar here
+    for (const g of groups) { const hasCredit = g.rows.some((x) => x.intent === 'credit' && !x.cashForPurchase); g.rows.forEach((x) => { x.canFlip = hasCredit && x.intent === 'payment' && !x.cashForPurchase; }); }
     for (const g of groups) g.after = g.rows.reduce((b, tx) => b + (tx.cashForPurchase ? 0 : tx.intent === 'payment' ? -(tx.amount || 0) : (tx.amount || 0)), g.before);
     return groups;
   }
@@ -867,7 +869,8 @@
       return `<div class="tx-row cash"><div class="tag cash">💵 ${t('cash_tag')}</div>
         <div class="tx-amt">${rupees(tx.amount || 0)}</div>
         <button class="tx-edit" data-act="edit-tx" data-i="${tx.i}" aria-label="${t('change_amt')}">✎</button>
-        <div class="tx-items">${t('cash_note')}</div></div>`;
+        <div class="tx-items">${t('cash_note')}</div>
+        <button class="btn link flip" data-act="flip-cash" data-i="${tx.i}">${t('flip_to_old')}</button></div>`;
     }
     if (tx.flags && tx.flags.fullyPaidCash) return `<div class="tx-row cash"><div class="tag payment">✅ ${t('all_cash')}</div></div>`;
     const pay = tx.intent === 'payment';
@@ -879,6 +882,7 @@
       <button class="tx-edit" data-act="edit-tx" data-i="${tx.i}" aria-label="${t('change_amt')}">✎</button>
       ${sub ? `<div class="tx-items">${esc(sub)}</div>` : ''}
       ${itemsText(tx.items) ? `<div class="tx-items">🛒 ${esc(itemsText(tx.items))}</div>` : ''}
+      ${pay && tx.canFlip ? `<button class="btn link flip" data-act="flip-cash" data-i="${tx.i}">${t('flip_to_cash')}</button>` : ''}
     </div>`;
   }
   function purchaseLine(g, r) {
@@ -1701,6 +1705,16 @@
         const ctx = app.ctx; if (!ctx || ctx.type !== 'multi') return;
         const tx = ctx.data.transactions[+b.dataset.i];
         return openKeypad('amount', tx.amount ? String(tx.amount) : '', (val) => { const n = parseInt(val, 10); if (!n) return false; tx.amount = n; tx.breakdown = null; showMultiCard(ctx.data); return true; });
+      }
+      case 'flip-cash': {
+        // the owner says what the cash was for: today's goods (not in the khata) or old dues (jama)
+        const ctx = app.ctx; if (!ctx || ctx.type !== 'multi') return;
+        stopCountdown();
+        const tx = ctx.data.transactions[+b.dataset.i]; if (!tx) return;
+        tx.cashForPurchase = !tx.cashForPurchase;
+        tx.flags = Object.assign({}, tx.flags, { cashForPurchase: tx.cashForPurchase, assumedCash: false });
+        ctx.data.purchaseTotal = ctx.data.transactions.some((x) => x.cashForPurchase) ? ctx.data.transactions.reduce((a, x) => a + (x.amount || 0), 0) : null;
+        return showMultiCard(ctx.data);
       }
       case 'edit-name': {
         const ctx = app.ctx; if (!ctx || ctx.type !== 'multi') return;

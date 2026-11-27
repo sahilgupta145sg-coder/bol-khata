@@ -169,10 +169,10 @@
     credit: makeSet(['udhaar', 'udhar', 'udhari', 'credit', 'khate', 'khata', 'likho', 'likh', 'likhna', 'likhiye', 'liya', 'liye', 'lekar', 'legaye', 'baki', 'baaki', 'loan', 'borrowed', 'owes', 'owe', 'owed', 'took', 'due', 'dues', 'pending', 'outstanding'], true),
     payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid', 'chukta', 'clear', 'cleared', 'bheje', 'bheja', 'bhejaa', 'bhejo', 'transfer', 'transferred', 'sent', 'mila', 'aaya', 'aaye', 'aya', 'pays', 'paying', 'gives', 'deposited', 'settled'], true),
     query: makeSet(['kitna', 'kitne', 'kitni', 'kiska', 'kiske', 'kiski', 'kaun', 'balance', 'bakaya', 'bacha', 'batao', 'bataiye']),
-    reminder: makeSet(['yaad', 'yad', 'remind', 'reminder', 'tagada', 'takaja'], true),
+    reminder: makeSet(['yaad', 'yad', 'remind', 'reminder', 'remainder', 'rimaindar', 'rimainder', 'riminder', 'tagada', 'takaja'], true),
     undo: makeSet(['hatao', 'hata', 'hatado', 'mitao', 'mita', 'delete', 'galti', 'pichla', 'pichli', 'pichhla'], true),
     summary: makeSet(['hisaab', 'hisab', 'summary', 'report'], true),
-    phone: makeSet(['number', 'nambar', 'nambr', 'phone', 'fone', 'mobile', 'mobail'], true),
+    phone: makeSet(['number', 'nambar', 'nanbar', 'nambr', 'nmbr', 'phone', 'fone', 'fon', 'phon', 'mobile', 'mobail', 'mobaail', 'contact'], true),
     top: makeSet(['sabse', 'sabsay', 'most', 'jyada', 'zyada', 'jada']),
     today: makeSet(['aaj', 'aj', 'today']),
     total: makeSet(['kul', 'total', 'milake', 'milakar', 'jodkar', 'sab milake']),
@@ -207,6 +207,9 @@
   // words that mark a purchase: "500 ka saman kharida", "cheeni khareedi"
   const PURCHASE = makeSet(['kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'bought', 'purchase', 'purchased', 'saman', 'samaan', 'sauda', 'goods', 'groceries', 'items', 'stuff']);
   // English: "owes 500 more", "500 is pending", "rest on credit": what is left of today's purchase
+  const MSG_WORDS = makeSet(['message', 'msg', 'maisej', 'mesej', 'messej', 'whatsapp', 'whatsap', 'watsapp', 'vatsap', 'vhatsap', 'watsap', 'sms'], true);
+  const OLD_DUES = makeSet(['purana', 'purane', 'purani', 'pichla', 'pichle', 'pichhle', 'pichhla', 'old', 'previous', 'jama', 'chukaya', 'chukaye', 'chuka', 'chukta', 'wapas', 'vapas', 'lautaye', 'dues', 'hisaab', 'hisab', 'baqaya', 'bakaya'], true);
+  const SEQUENCE = makeSet(['baad', 'phir', 'fir', 'then', 'later', 'after', 'dobara'], true);
   const REMAINDER = makeSet(['more', 'pending', 'remaining', 'left', 'balance', 'rest', 'outstanding', 'still']);
   // English verbs put the amount AFTER them ("paid 500"); Hindi puts it before ("500 diye")
   const AMOUNT_AFTER = makeSet(['paid', 'pays', 'paying', 'gave', 'gives', 'given', 'owes', 'owe', 'owed', 'bought', 'purchased', 'took', 'received', 'returned', 'repaid', 'sent', 'transferred', 'deposited', 'borrowed']);
@@ -297,7 +300,21 @@
   const PHONE_DIGIT = new Map();
   [['shunya', 0], ['sifar', 0], ['zero', 0], ['o', 0], ['oh', 0], ['ek', 1], ['one', 1], ['do', 2], ['two', 2], ['teen', 3], ['three', 3],
    ['char', 4], ['chaar', 4], ['four', 4], ['for', 4], ['paanch', 5], ['panch', 5], ['five', 5], ['chhe', 6], ['che', 6], ['chah', 6], ['six', 6],
-   ['saat', 7], ['seven', 7], ['aath', 8], ['aat', 8], ['eight', 8], ['nau', 9], ['nine', 9]].forEach(([w, d]) => PHONE_DIGIT.set(canonical(w), String(d)));
+   ['saat', 7], ['seven', 7], ['aath', 8], ['aat', 8], ['eight', 8], ['nau', 9], ['nine', 9],
+   // how Sarvam writes them in Devanagari: शून्य, जीरो, छः, and English digits (नाइन एट टू सिक्स ...)
+   ['shuni', 0], ['suni', 0], ['sunya', 0], ['jiro', 0], ['ziro', 0], ['van', 1], ['wan', 1], ['tu', 2], ['thri', 3], ['tri', 3], ['faiv', 5], ['fiv', 5],
+   ['siks', 6], ['chhah', 6], ['chha', 6], ['sevan', 7], ['et', 8], ['ait', 8], ['nain', 9]].forEach(([w, d]) => PHONE_DIGIT.set(canonical(w), String(d)));
+  // spelling-tolerant two-digit words for phone numbers only ("पचपन" -> pachapan -> 55)
+  let _numSkel = null;
+  function phoneTwoDigit(tok) {
+    if (!_numSkel) {
+      _numSkel = new Map();
+      for (const [w, v] of NUMBER_WORDS) if (v >= 11 && v <= 99) { const k = skeleton(w); _numSkel.set(k, _numSkel.has(k) && _numSkel.get(k) !== v ? -1 : v); }
+    }
+    if (tok.c.length < 4) return null;
+    const v = _numSkel.get(skeleton(tok.raw));
+    return v > 0 ? v : null;
+  }
   const REPEAT = new Map([['double', 2], ['dabal', 2], ['dubble', 2], ['dubal', 2], ['triple', 3], ['tripal', 3], ['tribal', 3]].map(([w, n]) => [canonical(w), n]));
 
   function extractPhoneDigits(text) {
@@ -316,7 +333,7 @@
         const nx = tokens[k + 1];
         if (v % 10 === 0 && v >= 20 && nx && NUMBER_WORDS.has(nx.c) && NUMBER_WORDS.get(nx.c) > 0 && NUMBER_WORDS.get(nx.c) < 10) { v += NUMBER_WORDS.get(nx.c); k++; }
         piece = String(v);
-      }
+      } else if (phoneTwoDigit(tok)) piece = String(phoneTwoDigit(tok));
       if (piece === null) { repeat = 1; continue; }
       if (repeat > 1 && piece.length === 1) piece = piece.repeat(repeat);
       repeat = 1;
@@ -424,6 +441,7 @@
     if (has(KW.undo) && (has(KW.undo) && (raws.includes('hatao') || raws.includes('mitao') || raws.includes('delete') || tokens.some((t) => /^(hata|mita)/.test(t.c))))) return 'undo';
     if (has(KW.phone) && phoneDigits.length >= 6) return 'add_phone';
     if (has(KW.reminder)) return 'reminder';
+    if (!hasAmount && tokens.some((t) => MSG_WORDS.has(t.raw))) return 'reminder';      // "Verma ji ko message / WhatsApp bhejo"
     if (has(KW.summary) && !hasAmount && !has(KW.payment) && !has(KW.credit)) return 'summary';
     if (has(KW.query) && !hasAmount) {
       if (has(KW.top)) return 'top_dues';
@@ -702,9 +720,14 @@
     const becameIdx = tokens.findIndex((tk, i) => (KW.credit.has(tk.raw) || tk.c === 'baki') && tokens.slice(i + 1, i + 3).some((n) => BECAME.has(n.raw)));
     const purchaseWord = tokens.some((tk) => PURCHASE.has(tk.raw));
     const remainderWord = tokens.some((tk) => REMAINDER.has(tk.raw));
-    if (!purchase && sameCustomer && pays.length === 1 && credits.length === 1 && (purchaseWord || becameIdx >= 0 || remainderWord)) {
+    // "200 diye aur 200 udhaar" in one breath = today's goods: ₹200 cash + ₹200 on the khata.
+    // Only words for old dues ("purana hisaab", "jama", "chukaya") or a later step ("uske baad", "phir")
+    // make the payment count against what was already owed. The card lets the owner flip it either way.
+    const separate = tokens.some((tk) => OLD_DUES.has(tk.raw) || SEQUENCE.has(tk.raw));
+    if (!purchase && sameCustomer && pays.length === 1 && credits.length === 1 && (purchaseWord || becameIdx >= 0 || remainderWord || !separate)) {
+      const assumed = !(purchaseWord || becameIdx >= 0 || remainderWord);
       pays[0].cashForPurchase = true;
-      pays[0].flags = Object.assign({}, pays[0].flags, { cashForPurchase: true });
+      pays[0].flags = Object.assign({}, pays[0].flags, { cashForPurchase: true, assumedCash: assumed });
     }
     return Object.assign({}, whole, {
       intent: 'multi',

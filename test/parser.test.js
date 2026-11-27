@@ -166,6 +166,7 @@ test('two transactions in one sentence', () => {
   const r = parse('Rakesh Sharma ne 300 diye, 500 udhaar');
   assert.strictEqual(r.intent, 'multi');
   assert.deepStrictEqual(r.transactions.map((x) => [x.intent, x.amount, x.customer && x.customer.id]), [['payment', 300, 'c1'], ['credit', 500, 'c1']]);
+  assert.strictEqual(r.transactions[0].cashForPurchase, true);      // one breath = today's goods: 300 cash, 500 udhaar
   assert.ok(r.confidence < 0.85);
   const r2 = parse('Pinky 500 udhaar aur 200 diye');
   assert.deepStrictEqual(r2.transactions.map((x) => [x.intent, x.amount]), [['credit', 500], ['payment', 200]]);
