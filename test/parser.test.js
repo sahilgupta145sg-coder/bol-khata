@@ -161,3 +161,38 @@ test('real Sarvam transcripts (Devanagari + digits)', () => {
   assert.strictEqual(r.items[0].name, 'चीनी');
   assert.strictEqual(pp('गुड्डू को ₹60 उधार।').newName, 'गुड्डू');
 });
+
+test('two transactions in one sentence', () => {
+  const r = parse('Rakesh Sharma ne 300 diye, 500 udhaar');
+  assert.strictEqual(r.intent, 'multi');
+  assert.deepStrictEqual(r.transactions.map((x) => [x.intent, x.amount, x.customer && x.customer.id]), [['payment', 300, 'c1'], ['credit', 500, 'c1']]);
+  assert.ok(r.confidence < 0.85);
+  const r2 = parse('Pinky 500 udhaar aur 200 diye');
+  assert.deepStrictEqual(r2.transactions.map((x) => [x.intent, x.amount]), [['credit', 500], ['payment', 200]]);
+  const r3 = parse('वंश रस्तोगी ने 300 दिए, 500 उधार।');
+  assert.strictEqual(r3.intent, 'multi');
+  assert.strictEqual(r3.newName, 'वंश रस्तोगी');
+  assert.deepStrictEqual(r3.transactions.map((x) => [x.intent, x.amount]), [['payment', 300], ['credit', 500]]);
+  const r4 = parse('Pinky 50 udhaar, Abdul ne 100 diye');
+  assert.strictEqual(r4.sameCustomer, false);
+  assert.deepStrictEqual(r4.transactions.map((x) => [x.intent, x.amount, x.customer.id]), [['credit', 50, 'c3'], ['payment', 100, 'c4']]);
+});
+
+test('prices add up, totals win, self-corrections, full payment, le gaye', () => {
+  const a = parse('Pinky cheeni 90, tel 180 udhaar');
+  assert.strictEqual(a.amount, 270); assert.deepStrictEqual(a.breakdown, [90, 180]); assert.ok(a.confidence < 0.85);
+  assert.strictEqual(parse('Pinky cheeni 90 tel 180 kul 270 udhaar').amount, 270);
+  assert.strictEqual(parse('Pinky cheeni 90 tel 180 kul 260 udhaar').amount, 260);
+  assert.strictEqual(parse('Abdul bhai 100 nahi 200 udhaar').amount, 200);
+  const f = parse('Pinky ne poora hisaab clear kar diya');
+  assert.strictEqual(f.intent, 'payment'); assert.ok(f.flags.fullPayment); assert.strictEqual(f.customer.id, 'c3');
+  const l = parse('Abdul bhai 400 ka saman le gaye');
+  assert.strictEqual(l.intent, 'credit'); assert.strictEqual(l.amount, 400);
+  assert.strictEqual(parse('Pinky 3 parle g 90 udhaar').amount, 90);
+});
+
+test('goods are never part of a name; known customer wins over a longer span', () => {
+  assert.strictEqual(parse('Pinky cheeni 90, tel 180 udhaar').customer.id, 'c3');
+  assert.strictEqual(parse('Guddu cheeni 90 udhaar').newName, 'Guddu');
+  assert.strictEqual(parse('Pinky kal wali 60 udhaar').customer.id, 'c3');
+});

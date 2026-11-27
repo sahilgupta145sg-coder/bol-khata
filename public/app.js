@@ -18,6 +18,9 @@
       you_said: 'Aapne bola', right: '✓ Sahi hai', wrong: '✗ Galat hai', change_amt: '✎ Rakam badlo', undo_btn: '↩ Galti hui? Hatao',
       examples_title: 'Aise boliye', col_date: 'Tarikh', col_credit: 'Udhaar diya', col_paid: 'Jama mila', col_bal: 'Baaki',
       total_credit: 'Kul udhaar diya', total_paid: 'Kul jama mila', entries_n: 'entry',
+      edit_name: '✎ Naam badlo', name_prompt: 'Grahak ka poora naam', new_tag: 'Naya grahak', add_phone_btn: '📱 Number jodein',
+      multi_mile: '{amount} mile', multi_udhaar: '{amount} udhaar', multi_now: 'Ab baaki {balance}', no_due: '{name} ka koi baaki nahi hai.',
+      which_row: 'Rakam badalne ke liye us line ka ✎ dabaiye.', full_pay: 'Poora hisaab',
       hint_title: 'Mic dabaiye aur boliye', hint_sub: 'Jaise aap grahak se baat karte hain',
       hold: 'Dabaake boliye, phir chhodiye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…',
       type_placeholder: 'Ya yahan likhiye…', send: 'Bhejo',
@@ -59,6 +62,9 @@
       you_said: 'You said', right: '✓ Correct', wrong: '✗ Wrong', change_amt: '✎ Change amount', undo_btn: '↩ Mistake? Remove',
       examples_title: 'Try saying', col_date: 'Date', col_credit: 'Credit', col_paid: 'Paid', col_bal: 'Balance',
       total_credit: 'Total credit', total_paid: 'Total paid', entries_n: 'entries',
+      edit_name: '✎ Edit name', name_prompt: 'Customer full name', new_tag: 'New customer', add_phone_btn: '📱 Add number',
+      multi_mile: '{amount} received', multi_udhaar: '{amount} credit', multi_now: 'Now owes {balance}', no_due: '{name} owes nothing.',
+      which_row: 'To change an amount, tap ✎ on that line.', full_pay: 'Full settlement',
       hint_title: 'Hold the mic and speak', hint_sub: 'The way you talk to customers',
       hold: 'Hold, speak, release', listening: 'Listening…', thinking: 'Understanding…',
       type_placeholder: 'Or type here…', send: 'Send',
@@ -403,8 +409,18 @@
       if (r.isConfirm && !r.isDeny) return confirmCtx();
       if (ctx.type === 'choose') {
         const pick = P.pickCandidate(text, ctx.candidates);
-        if (pick) { ctx.base.customer = { id: pick.id, name: pick.name, score: 1 }; return showEntryCard(ctx.base, { picked: true }); }
+        if (pick) return pickCustomer(pick);
         if (r.isDeny) return cancelCtx();
+      }
+      if (ctx.type === 'multi') {
+        const newName = nameFromSpeech(text);
+        if (newName) return renameNew(newName);
+        if (r.isDeny) return cancelCtx();
+        const corr = P.parseCorrection(text, customers());
+        if (corr && corr.amount != null && ctx.data.transactions.length === 1) { ctx.data.transactions[0].amount = corr.amount; return showMultiCard(ctx.data); }
+        if (corr && corr.newName) return renameNew(corr.newName);
+        if (corr && corr.amount != null) { toast(t('which_row')); return speak(t('which_row')); }
+        if (opts.auto) return;
       }
       if (ctx.type === 'entry' || ctx.type === 'newcust') {
         const corr = P.parseCorrection(text, customers());
@@ -462,12 +478,20 @@
   async function runIntent(r) {
     const st = app.state;
     switch (r.intent) {
+      case 'multi':
+        app.failures = 0;
+        return startMulti(r);
       case 'credit':
       case 'payment':
         app.failures = 0;
         if (r.flags.ambiguous) return showChooseCard(r);
-        if (r.flags.newCustomer) return showNewCustomerCard(r);
+        if (r.flags.newCustomer) return startMulti(asMulti(r));
         if (!r.customer) { app.ctx = { type: 'entry', data: r }; return showAsk(t('ask_customer')); }
+        if (r.flags.fullPayment) {
+          const c = customerById(r.customer.id);
+          if (!c || c.balance <= 0) return showInfo(t('no_due', { name: nameOf(c) }));
+          r.amount = c.balance;
+        }
         return showEntryCard(r);
       case 'balance_query': {
         const c = r.customer && customerById(r.customer.id);
@@ -555,7 +579,9 @@
     return `<div class="card entry ${kind}">
       <div class="tag ${kind}">${kind === 'payment' ? '📗 ' + t('payment_tag') : '📕 ' + t('credit_tag')}</div>
       <div class="who">${esc(nameOf(c))}</div>
+      ${r.breakdown && r.breakdown.length > 1 ? `<div class="items">${esc(r.breakdown.join(' + '))} =</div>` : ''}
       <div class="amount">${r.amount == null ? '₹ ?' : rupees(r.amount)}</div>
+      ${r.flags && r.flags.fullPayment ? `<div class="items">${t('full_pay')}</div>` : ''}
       ${itemsText(r.items) ? `<div class="items">🛒 ${esc(itemsText(r.items))}</div>` : ''}
       ${balanceLine(before, r.amount, r.intent)}
       ${alert ? `<div class="alert">⚠️ ${esc(alert)}</div>` : ''}
@@ -568,8 +594,8 @@
       <button class="btn link" data-act="keypad-amount">${t('change_amt')}</button></div>`;
   }
 
-  async function showChooseCard(r) {
-    app.ctx = { type: 'choose', candidates: r.candidates, base: r };
+  async function showChooseCard(r, link) {
+    app.ctx = { type: 'choose', candidates: r.candidates, base: r, multi: link && link.multi, tx: link && link.tx };
     const names = r.candidates.map((c) => c.name);
     const q = t('which', { a: names[0], b: names[1] || '' });
     renderStage(`<div class="card warn"><div class="kicker">${t('which_title')}</div><div class="msg">${esc(q)}</div>
@@ -579,7 +605,142 @@
     await speak(q); autoListen();
   }
 
+  // ---------------------------------------------------------------------------
+  // One or more transactions shown together (two in one sentence, or a new customer)
+  // ---------------------------------------------------------------------------
+  function asMulti(r) {
+    return Object.assign({}, r, { intent: 'multi', sameCustomer: true, transactions: [{ intent: r.intent, amount: r.amount, items: r.items, breakdown: r.breakdown, customer: r.customer, newName: r.newName, candidates: r.candidates, flags: r.flags }] });
+  }
+  const txKey = (tx) => (tx.customer ? 'id:' + tx.customer.id : 'new:' + tx.newName);
+  function nameFromSpeech(text) {
+    // "naam Vansh Rastogi hai" / "नाम वंश रस्तोगी है"
+    const m = String(text).match(/(?:^|\s)(?:naam|name|नाम)\s+(?:hai\s+|है\s+)?(.+?)(?:\s+(?:hai|he|है))?[\s।.!]*$/i);
+    return m && m[1].trim().length >= 2 ? m[1].trim().replace(/[।.!]+$/, '') : null;
+  }
+  async function startMulti(r) {
+    // ask "which Sharma?" for any line that needs it, one at a time
+    const pending = r.transactions.find((tx) => tx.flags && tx.flags.ambiguous && !tx.customer);
+    if (pending) return showChooseCard(Object.assign({}, pending, { amount: pending.amount, intent: pending.intent }), { multi: r, tx: pending });
+    // "poora hisaab clear": pay what is owed at that point
+    const running = {};
+    for (const tx of r.transactions) {
+      const k = txKey(tx);
+      if (running[k] == null) running[k] = tx.customer ? (customerById(tx.customer.id) || { balance: 0 }).balance : 0;
+      if (tx.flags && tx.flags.fullPayment && tx.amount == null) tx.amount = Math.max(0, running[k]);
+      running[k] += tx.intent === 'payment' ? -(tx.amount || 0) : (tx.amount || 0);
+    }
+    return showMultiCard(r);
+  }
+  function multiGroups(r) {
+    const groups = [];
+    r.transactions.forEach((tx, i) => {
+      const k = txKey(tx);
+      let g = groups.find((x) => x.key === k);
+      if (!g) {
+        const c = tx.customer ? customerById(tx.customer.id) : null;
+        g = { key: k, name: c ? c.display_name : tx.newName, isNew: !c, before: c ? c.balance : 0, rows: [] };
+        groups.push(g);
+      }
+      g.rows.push(Object.assign({ i }, tx));
+    });
+    for (const g of groups) g.after = g.rows.reduce((b, tx) => b + (tx.intent === 'payment' ? -(tx.amount || 0) : (tx.amount || 0)), g.before);
+    return groups;
+  }
+  function txRowHtml(tx) {
+    const pay = tx.intent === 'payment';
+    const extra = tx.breakdown && tx.breakdown.length > 1 ? tx.breakdown.join(' + ') + ' = ' : '';
+    return `<div class="tx-row ${pay ? 'payment' : 'credit'}">
+      <div class="tag ${pay ? 'payment' : 'credit'}">${pay ? '📗 ' + t('payment_tag') : '📕 ' + t('credit_tag')}${tx.flags && tx.flags.fullPayment ? ' · ' + t('full_pay') : ''}</div>
+      <div class="tx-amt">${extra ? `<small>${esc(extra)}</small>` : ''}${tx.amount == null ? '₹ ?' : rupees(tx.amount)}</div>
+      <button class="tx-edit" data-act="edit-tx" data-i="${tx.i}" aria-label="${t('change_amt')}">✎</button>
+      ${itemsText(tx.items) ? `<div class="tx-items">🛒 ${esc(itemsText(tx.items))}</div>` : ''}
+    </div>`;
+  }
+  function multiReadback(r) {
+    const parts = multiGroups(r).map((g) => g.name + ': ' + g.rows.map((tx) => t(tx.intent === 'payment' ? 'multi_mile' : 'multi_udhaar', { amount: spokenAmount(tx.amount || 0) })).join(', ') + '. ' + t('multi_now', { balance: spokenAmount(Math.max(0, g.after)) }) + '.');
+    return parts.join(' ') + (uiLang() === 'en' ? ' Correct?' : ' Theek?');
+  }
+  async function showMultiCard(r) {
+    app.ctx = { type: 'multi', data: r };
+    const groups = multiGroups(r);
+    const missing = r.transactions.some((tx) => tx.amount == null);
+    renderStage(`<div class="card entry ${groups.length === 1 && groups[0].rows.every((x) => x.intent === 'payment') ? 'payment' : 'credit'}">
+      ${groups.map((g) => `<div class="tx-group">
+        ${g.isNew ? `<div class="tag new">✨ ${t('new_tag')}</div>` : ''}
+        <div class="who-row"><div class="who">${esc(g.name)}</div>${g.isNew ? `<button class="btn link inline" data-act="edit-name" data-name="${esc(g.name)}">${t('edit_name')}</button>` : ''}</div>
+        ${g.rows.map(txRowHtml).join('')}
+        ${balanceLineRaw(g.before, g.after)}
+      </div>`).join('')}
+      ${r.text ? `<div class="heard">🎙 ${t('you_said')}: “${esc(r.text)}”</div>` : ''}
+      <div class="actions two">
+        <button class="btn yes" data-act="confirm" ${missing ? 'disabled' : ''}>${t('right')}</button>
+        <button class="btn no" data-act="cancel">${t('wrong')}</button>
+      </div></div>`);
+    if (missing) { await speak(t('ask_amount')); return; }
+    await speak(multiReadback(r));
+    if (app.ctx && app.ctx.data === r) autoListen();
+  }
+  function balanceLineRaw(before, after) {
+    const fmt = (v) => (v < 0 ? `${t('advance')} ${rupees(-v)}` : rupees(v));
+    return `<div class="balance-line"><div><span>${t('before')}</span><b>${fmt(before)}</b></div><div class="arrow">→</div><div><span>${t('after')}</span><b class="${after > before ? 'up' : 'down'}">${fmt(after)}</b></div></div>`;
+  }
+  async function renameNew(newName, oldName) {
+    const r = app.ctx && app.ctx.data;
+    if (!r || !r.transactions) return;
+    const target = oldName || (r.transactions.find((tx) => !tx.customer) || {}).newName;
+    for (const tx of r.transactions) if (!tx.customer && tx.newName === target) tx.newName = newName;
+    return showMultiCard(r);
+  }
+  async function saveMulti(r) {
+    const made = {};
+    const ids = [];
+    app.ctx = null;
+    try {
+      for (const tx of r.transactions) {
+        if (tx.amount == null || tx.amount <= 0) continue;
+        let cid = tx.customer && tx.customer.id;
+        if (!cid) {
+          if (!made[tx.newName]) made[tx.newName] = await createCustomer(tx.newName);
+          cid = made[tx.newName].id;
+        }
+        const res = await post('/api/entries', {
+          client_id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), customer_id: cid, intent: tx.intent,
+          amount: tx.amount, items: tx.items || [], transcript: r.text || '', confidence: r.confidence, created_at: new Date().toISOString()
+        });
+        ids.push(res.entry.id);
+        app.state = res.state;
+      }
+    } catch (e) { toast(String(e.message || e)); }
+    render();
+    const touched = Array.from(new Set(r.transactions.map((tx) => tx.customer ? tx.customer.id : (made[tx.newName] || {}).id))).map(customerById).filter(Boolean);
+    const firstNew = Object.values(made)[0];
+    renderStage(`<div class="card saved"><div class="saved-row"><div class="tick">✓</div><div><div class="msg">${esc(t('saved'))}</div>
+      ${touched.map((c) => `<div class="sub">${esc(c.display_name)} · ${t('after')} <b>${rupees(Math.max(0, c.balance))}</b>${c.balance < 0 ? ' (' + t('advance') + ' ' + rupees(-c.balance) + ')' : ''}</div>`).join('')}</div></div>
+      <div class="actions two">${firstNew ? `<button class="btn primary small" data-act="link-phone" data-id="${firstNew.id}">${t('add_phone_btn')}</button>` : ''}
+      <button class="btn ghost small" data-act="undo-entry" data-entry="${ids.join(',')}">${t('undo_btn')}</button></div></div>`);
+    speak(touched.map((c) => t('saved_bal', { name: c.display_name, balance: spokenAmount(Math.max(0, c.balance)) })).join(' '));
+  }
+  async function pickCustomer(pick) {
+    const ctx = app.ctx;
+    const chosen = { id: pick.id, name: pick.name, score: 1 };
+    if (ctx.multi) {
+      const ids = (ctx.tx.candidates || []).map((x) => x.id).join();
+      for (const tx of ctx.multi.transactions) if (!tx.customer && tx.flags && tx.flags.ambiguous && (tx.candidates || []).map((x) => x.id).join() === ids) { tx.customer = chosen; tx.flags = Object.assign({}, tx.flags, { ambiguous: false }); }
+      return startMulti(ctx.multi);
+    }
+    const r = ctx.base;
+    r.customer = chosen; r.flags.ambiguous = false;
+    if (r.intent === 'balance_query') return showBalance(customerById(pick.id));
+    if (r.intent === 'reminder') return sendReminder(customerById(pick.id));
+    if (r.intent === 'add_phone') return startPhoneCapture(customerById(pick.id), r.phone);
+    if (r.flags.fullPayment) { const c = customerById(pick.id); r.amount = c ? Math.max(0, c.balance) : null; }
+    return showEntryCard(r, { picked: true });
+  }
+
   async function showNewCustomerCard(r) {
+    return startMulti(asMulti(r));
+  }
+  async function showNewCustomerCardOld(r) {
     app.ctx = { type: 'newcust', data: r };
     const q = t('new_customer', { name: r.newName });
     renderStage(`<div class="card warn"><div class="kicker">✨ ${t('new_customer_title')}</div>
@@ -624,6 +785,7 @@
     const ctx = app.ctx;
     if (!ctx) return;
     if (ctx.type === 'entry') return saveEntry(ctx.data);
+    if (ctx.type === 'multi') return saveMulti(ctx.data);
     if (ctx.type === 'newcust') {
       const r = ctx.data;
       const c = await createCustomer(r.newName);
@@ -926,6 +1088,23 @@
     function close() { ov.classList.add('hidden'); ov.innerHTML = ''; ov.onclick = null; }
   }
 
+  function openNameEditor(current, onDone) {
+    const ov = $('#overlay');
+    ov.innerHTML = `<div class="sheet"><h2>${t('name_prompt')}</h2>
+      <div class="form" style="box-shadow:none;padding:0;background:none"><input id="nameInput" value="${esc(current || '')}" autocomplete="off"></div>
+      <div class="actions two"><button class="btn yes" data-n="ok">${t('done')}</button><button class="btn ghost" data-n="close">${t('no')}</button></div></div>`;
+    ov.classList.remove('hidden');
+    const inp = $('#nameInput'); inp.focus(); inp.select();
+    const close = () => { ov.classList.add('hidden'); ov.innerHTML = ''; ov.onclick = null; };
+    ov.onclick = (ev) => {
+      const k = ev.target.closest('[data-n]');
+      if (!k) { if (ev.target === ov) close(); return; }
+      if (k.dataset.n === 'ok') { const v = inp.value.trim(); if (v) { close(); onDone(v); } return; }
+      close();
+    };
+    inp.onkeydown = (ev) => { if (ev.key === 'Enter') { const v = inp.value.trim(); if (v) { close(); onDone(v); } } };
+  }
+
   // ---------------------------------------------------------------------------
   // Rendering
   // ---------------------------------------------------------------------------
@@ -1174,14 +1353,16 @@
       case 'later': app.ctx = null; return renderStage(hintHtml());
       case 'pick': {
         const ctx = app.ctx; if (!ctx || ctx.type !== 'choose') return;
-        const cand = ctx.candidates.find((x) => x.id === b.dataset.id);
-        ctx.base.customer = { id: cand.id, name: cand.name, score: 1 };
-        ctx.base.flags.ambiguous = false;
-        const r = ctx.base;
-        if (r.intent === 'balance_query') return showBalance(customerById(cand.id));
-        if (r.intent === 'reminder') return sendReminder(customerById(cand.id));
-        if (r.intent === 'add_phone') return startPhoneCapture(customerById(cand.id), r.phone);
-        return showEntryCard(r, { picked: true });
+        return pickCustomer(ctx.candidates.find((x) => x.id === b.dataset.id));
+      }
+      case 'edit-tx': {
+        const ctx = app.ctx; if (!ctx || ctx.type !== 'multi') return;
+        const tx = ctx.data.transactions[+b.dataset.i];
+        return openKeypad('amount', tx.amount ? String(tx.amount) : '', (val) => { const n = parseInt(val, 10); if (!n) return false; tx.amount = n; tx.breakdown = null; showMultiCard(ctx.data); return true; });
+      }
+      case 'edit-name': {
+        const ctx = app.ctx; if (!ctx || ctx.type !== 'multi') return;
+        return openNameEditor(b.dataset.name, (val) => renameNew(val, b.dataset.name));
       }
       case 'example': return handleUtterance(b.dataset.text, null);
       case 'keypad-amount': {
@@ -1208,8 +1389,9 @@
         return sendReminder(c);
       case 'receipt': return sendReceipt(c, b.dataset.entry);
       case 'undo-entry': {
-        const res = await api('/api/entries/' + b.dataset.entry, { method: 'DELETE' });
-        app.state = res.state; render();
+        let res;
+        for (const eid of String(b.dataset.entry).split(',').filter(Boolean)) res = await api('/api/entries/' + eid, { method: 'DELETE' });
+        if (res) { app.state = res.state; render(); }
         return showInfo(t('undone'));
       }
       case 'welcome': return sendWelcome(customerById(b.dataset.id));

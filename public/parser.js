@@ -162,15 +162,17 @@
   const UNITS = makeSet(['kilo', 'kg', 'kilogram', 'gram', 'gm', 'grams', 'litre', 'liter', 'ltr', 'litar', 'packet', 'paket', 'paiket', 'pack', 'dozen', 'darjan', 'piece', 'pcs', 'pis', 'peti', 'bori', 'bottle', 'botal', 'dibba', 'dabba', 'box'], true);
   const MONEY = makeSet(['rupaye', 'rupay', 'rupiya', 'rupees', 'rupee', 'rs', 'rupe', 'rupaiya'], true);
   const KW = {
-    credit: makeSet(['udhaar', 'udhar', 'udhari', 'credit', 'khate', 'khata', 'likho', 'likh', 'likhna', 'likhiye', 'liya', 'liye', 'lekar', 'baki', 'baaki', 'loan', 'borrowed', 'owes', 'owe', 'took', 'due'], true),
-    payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid'], true),
+    credit: makeSet(['udhaar', 'udhar', 'udhari', 'credit', 'khate', 'khata', 'likho', 'likh', 'likhna', 'likhiye', 'liya', 'liye', 'lekar', 'legaye', 'baki', 'baaki', 'loan', 'borrowed', 'owes', 'owe', 'took', 'due'], true),
+    payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid', 'chukta', 'clear', 'cleared'], true),
     query: makeSet(['kitna', 'kitne', 'kitni', 'kiska', 'kiske', 'kiski', 'kaun', 'balance', 'bakaya', 'bacha', 'batao', 'bataiye']),
     reminder: makeSet(['yaad', 'yad', 'remind', 'reminder', 'tagada', 'takaja'], true),
     undo: makeSet(['hatao', 'hata', 'hatado', 'mitao', 'mita', 'delete', 'galti', 'pichla', 'pichli', 'pichhla'], true),
     summary: makeSet(['hisaab', 'hisab', 'summary', 'report'], true),
     phone: makeSet(['number', 'nambar', 'nambr', 'phone', 'fone', 'mobile', 'mobail'], true),
     top: makeSet(['sabse', 'sabsay', 'most', 'jyada', 'zyada', 'jada']),
-    today: makeSet(['aaj', 'aj', 'today'])
+    today: makeSet(['aaj', 'aj', 'today']),
+    total: makeSet(['kul', 'total', 'milake', 'milakar', 'jodkar', 'sab milake']),
+    full: makeSet(['pura', 'poora', 'pure', 'poore', 'sara', 'saara', 'full', 'clear', 'chukta', 'khatam', 'sab'])
   };
   const CONFIRM = makeSet(['haan', 'han', 'ha', 'haa', 'hn', 'theek', 'thik', 'sahi', 'ok', 'okay', 'yes', 'bilkul', 'correct', 'right', 'save', 'done', 'hanji', 'ji']);
   const DENY = makeSet(['nahi', 'nahin', 'nai', 'na', 'no', 'galat', 'cancel', 'mat', 'ruko', 'wrong', 'nope']);
@@ -178,6 +180,12 @@
   const PARTICLES = makeSet(['ne', 'ka', 'ki', 'ke', 'ko', 'se', 'me', 'mein', 'mai', 'par', 'pe', 'aur', 'and', 'hai', 'he', 'tha', 'the', 'is', 'ye', 'yeh', 'vo', 'woh', 'unka', 'unke', 'unki', 'please', 'plz', 'gaye', 'gaya', 'gayi', 'diya', 'kar', 'karo', 'kardo', 'kijiye', 'to', 'toh', 'bhi', 'abhi', 'kal', 'subah', 'sham', 'aaj', 'aj', 'today', 'wala', 'vala', 'wali', 'wale', 'vale', 'ek']);
   // verbs after which "do" means "give/do it", not the number 2
   const DO_VERBS = makeSet(['likh', 'kar', 'hata', 'de', 'bata', 'jod', 'bhej', 'mita', 'dal', 'daal', 'rakh', 'save', 'chadha', 'jama']);
+  // everyday kirana goods: never part of a customer's name
+  const GOODS = makeSet(['cheeni', 'chini', 'shakkar', 'sugar', 'tel', 'oil', 'atta', 'aata', 'chawal', 'rice', 'dal', 'daal', 'doodh', 'milk', 'dahi',
+    'maggi', 'biscuit', 'biskut', 'sabun', 'soap', 'chai', 'chaipatti', 'patti', 'namak', 'salt', 'masala', 'haldi', 'mirchi', 'ghee', 'bread', 'pav',
+    'anda', 'ande', 'egg', 'eggs', 'paneer', 'makhan', 'butter', 'shampoo', 'surf', 'detergent', 'colgate', 'toothpaste', 'parle', 'chips', 'kurkure',
+    'namkeen', 'cold', 'drink', 'pepsi', 'coke', 'thums', 'sooji', 'suji', 'besan', 'maida', 'poha', 'saman', 'samaan', 'sabzi', 'aloo', 'pyaz', 'pyaaz',
+    'tamatar', 'cigarette', 'bidi', 'gutka', 'pan', 'paan', 'match', 'machis', 'candle', 'agarbatti', 'battery', 'recharge', 'cylinder', 'gas'], false);
   const FIRST_HALF = makeSet(['pehla', 'pehle', 'pahla', 'pahle', 'first', 'shuru', 'shuruvat']);
   const SECOND_HALF = makeSet(['aakhri', 'akhri', 'antim', 'doosra', 'dusra', 'second', 'last', 'baad', 'baki', 'baaki']);
 
@@ -189,7 +197,8 @@
       .replace(/₹\s*/g, ' rs ')
       .replace(/(\d),(?=\d)/g, '$1')          // 1,200 -> 1200
       .replace(/(\d)\s*\/-/g, '$1')            // 340/- -> 340
-      .replace(/([a-zA-Z])(\d)/g, '$1 $2').replace(/(\d)([a-zA-Z])/g, '$1 $2');
+      .replace(/([a-zA-Z])(\d)/g, '$1 $2').replace(/(\d)([a-zA-Z])/g, '$1 $2')
+      .replace(/\ble\s+(gaye|gaya|gayi|gae|gai|liya|liye|lia)\b/gi, 'legaye');
     const raw = t.split(/[\s,.;:!?()"'“”‘’\-–—\/]+/).filter(Boolean);
     return raw.map((w, i) => ({ raw: w, c: canonical(w), i }));
   }
@@ -392,9 +401,10 @@
     return 'unknown';
   }
 
-  function parse(text, opts) {
+  function parseOne(text, opts) {
     opts = opts || {};
     const customers = opts.customers || [];
+    const shown = opts.sourceText || text;      // words are displayed in the script they were spoken in
     const tokens = tokenize(text);
     const result = {
       text: String(text || ''), intent: 'unknown', customer: null, candidates: [], newName: null,
@@ -421,26 +431,41 @@
       if (!next) continue;
       if (UNITS.has(next.raw)) {
         const nameTok = tokens[g.end + 2];
-        const name = nameTok && !isKeyword(nameTok.raw) && !numberValueOf(nameTok) ? displayWord(nameTok.raw, text) : '';
-        result.items.push({ qty: g.value, unit: displayWord(next.raw, text).toLowerCase(), name });
+        const name = nameTok && !isKeyword(nameTok.raw) && !numberValueOf(nameTok) ? displayWord(nameTok.raw, shown) : '';
+        result.items.push({ qty: g.value, unit: displayWord(next.raw, shown).toLowerCase(), name });
         used.add(g);
-      } else if (!isKeyword(next.raw) && !numberValueOf(next) && !HONORIFICS.has(next.raw) && !PARTICLES.has(next.raw) && !CONFIRM.has(next.raw) && !DENY.has(next.raw) && !isCustomerWord(next.raw)) {
-        result.items.push({ qty: g.value, unit: '', name: displayWord(next.raw, text) });
+      } else if (g.value <= 24 && !isKeyword(next.raw) && !numberValueOf(next) && !HONORIFICS.has(next.raw) && !PARTICLES.has(next.raw) && !CONFIRM.has(next.raw) && !DENY.has(next.raw) && !isCustomerWord(next.raw) && !KW.total.has(next.raw)) {
+        // "2 maggi", "ek tel": a small number before a word is a quantity; "tel 180" is a price
+        result.items.push({ qty: g.value, unit: '', name: displayWord(next.raw, shown) });
         used.add(g);
       }
     }
     let money = groups.filter((g) => !used.has(g));
+    // self-correction inside one sentence: "100 nahi, 200" keeps 200
+    money = money.filter((g, i) => !(money[i + 1] && tokens.slice(g.end + 1, money[i + 1].start).some((t) => DENY.has(t.raw))));
     // an "item" that is next to a money word is really the amount ("340 rupaye")
     if (!money.length && groups.length) money = groups.filter((g) => tokens[g.end + 1] && MONEY.has(tokens[g.end + 1].raw));
     const nearMoney = money.filter((g) => {
       const around = tokens.slice(Math.max(0, g.start - 2), g.end + 3);
       return around.some((t) => MONEY.has(t.raw) || KW.credit.has(t.raw) || KW.payment.has(t.raw));
     });
-    const chosen = nearMoney.length ? nearMoney[nearMoney.length - 1] : money[money.length - 1];
+    // "kul 270" / "total 270": the stated total wins
+    const totalGroup = money.find((g) => tokens.slice(Math.max(0, g.start - 2), g.start).some((t) => KW.total.has(t.raw)));
+    let chosen = totalGroup || (nearMoney.length ? nearMoney[nearMoney.length - 1] : money[money.length - 1]);
     if (chosen) result.amount = chosen.value;
+    // several prices and no total: "cheeni 90, tel 180 udhaar" = 270, shown as 90 + 180
+    if (!totalGroup && money.length >= 2) {
+      result.breakdown = money.map((g) => g.value);
+      result.amount = Math.round(result.breakdown.reduce((a, b) => a + b, 0) * 100) / 100;
+      result.flags.summed = true;
+    }
     if (chosen && result.items.length) result.items = result.items.filter((it) => !(it.qty === chosen.value && !it.unit && MONEY.has(it.name)));
 
     result.intent = detectIntent(tokens, result.amount != null, phoneDigits);
+    // "Pinky ne poora hisaab clear kar diya": pays everything owed
+    if (result.amount == null && tokens.some((t) => KW.full.has(t.raw)) && (result.intent === 'payment' || tokens.some((t) => ['clear', 'chukta', 'khatam'].includes(t.c)))) {
+      result.intent = 'payment'; result.flags.fullPayment = true;
+    }
 
     if (result.intent === 'add_phone') {
       result.amount = null; result.items = [];
@@ -454,18 +479,23 @@
     const span = [];
     for (let k = 0; k < tokens.length; k++) {
       const t = tokens[k];
-      const stop = numberIdx.has(k) || isKeyword(t.raw) || PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || CONFIRM.has(t.raw) || DENY.has(t.raw) || REPEAT.has(t.c);
+      const stop = numberIdx.has(k) || isKeyword(t.raw) || PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || CONFIRM.has(t.raw) || DENY.has(t.raw) || REPEAT.has(t.c) || GOODS.has(t.raw) || KW.total.has(t.raw) || KW.full.has(t.raw);
       if (stop) { if (span.length) break; continue; }
       span.push(t.raw);
       if (span.length >= 3) break;
     }
     const nameIntents = ['credit', 'payment', 'balance_query', 'reminder', 'add_phone', 'unknown'];
     if (span.length && nameIntents.includes(result.intent)) {
-      const m = matchCustomer(span, customers);
+      let m = matchCustomer(span, customers);
+      // "Pinky didi kal wali" -> prefer the shortest start that is a known customer
+      for (let n = span.length - 1; n >= 1 && !m.best && !m.ambiguous; n--) {
+        const shorter = matchCustomer(span.slice(0, n), customers);
+        if (shorter.best || shorter.ambiguous) { m = shorter; span.length = n; }
+      }
       if (m.best) result.customer = { id: m.best.customer.id, name: m.best.customer.display_name || m.best.customer.english_name, score: Math.round(m.best.score * 100) / 100 };
       result.candidates = m.candidates.map((s) => ({ id: s.customer.id, name: s.customer.display_name || s.customer.english_name, score: Math.round(s.score * 100) / 100 }));
       if (m.ambiguous) result.flags.ambiguous = true;
-      if (!m.best && !m.ambiguous) { result.newName = titleCase(span.map((w) => displayWord(w, text))); result.flags.newCustomer = true; }
+      if (!m.best && !m.ambiguous) { result.newName = titleCase(span.map((w) => displayWord(w, shown))); result.flags.newCustomer = true; }
     }
 
     // confidence: how sure are we that this is exactly what the owner meant
@@ -479,14 +509,76 @@
       if (result.flags.newCustomer) conf = Math.min(conf, 0.7);
       if (!result.customer && !result.newName && !result.flags.ambiguous) { result.flags.missingCustomer = true; conf = Math.min(conf, 0.5); }
       if (money.length > 1 && !nearMoney.length) conf = Math.min(conf, 0.75);
+      if (result.flags.summed || result.flags.fullPayment) conf = Math.min(conf, 0.75);
     } else if (result.intent === 'add_phone') {
       conf = result.phone ? 0.8 : 0.4;
     } else if (result.intent !== 'unknown') {
       conf = 0.9;
     }
-    if (['credit', 'payment'].includes(result.intent) && result.amount == null) result.flags.missingAmount = true;
+    if (['credit', 'payment'].includes(result.intent) && result.amount == null && !result.flags.fullPayment) result.flags.missingAmount = true;
     result.confidence = Math.round(Math.min(conf, 1) * 100) / 100;
     return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7b. Several transactions in one sentence
+  //     "Vansh Rastogi ne 300 diye, 500 udhaar" -> payment 300 + credit 500
+  //     "Pinky 50 udhaar, Abdul ne 100 diye"     -> two customers
+  // ---------------------------------------------------------------------------
+  function isTxKeyword(tok) { return KW.credit.has(tok.raw) || KW.payment.has(tok.raw); }
+  function splitClauses(tokens) {
+    const clauses = [];
+    let cur = [];
+    for (let k = 0; k < tokens.length; k++) {
+      cur.push(tokens[k]);
+      if (!isTxKeyword(tokens[k])) continue;
+      // keep the words that finish this clause: "jama kiye", "likh do", "de diye"
+      while (k + 1 < tokens.length) {
+        const nx = tokens[k + 1];
+        const isDoVerb = nx.c === 'do' && DO_VERBS.has(tokens[k].raw);
+        if (isTxKeyword(nx) || PARTICLES.has(nx.raw) || isDoVerb || MONEY.has(nx.raw) || ['kiye', 'kiya', 'kar', 'diye', 'diya', 'hai', 'ho', 'gaya', 'gaye'].includes(nx.c)) { cur.push(nx); k++; }
+        else break;
+      }
+      clauses.push(cur); cur = [];
+    }
+    if (cur.length) {
+      // trailing words with no keyword belong to the last clause ("... 500 udhaar, kal tak")
+      if (clauses.length) clauses[clauses.length - 1] = clauses[clauses.length - 1].concat(cur); else clauses.push(cur);
+    }
+    return clauses;
+  }
+
+  function parse(text, opts) {
+    opts = opts || {};
+    const tokens = tokenize(text);
+    const whole = parseOne(text, opts);
+    const kwCount = tokens.filter(isTxKeyword).length;
+    if (kwCount < 2 || !['credit', 'payment'].includes(whole.intent)) return whole;
+    const clauses = splitClauses(tokens).map((c) => c.map((t) => t.raw).join(' '));
+    if (clauses.length < 2) return whole;
+    const parts = clauses.map((c) => parseOne(c, Object.assign({}, opts, { sourceText: text })));
+    const tx = parts.filter((p) => ['credit', 'payment'].includes(p.intent) && (p.amount != null || p.flags.fullPayment));
+    if (tx.length < 2) return whole;
+    // a clause that names nobody belongs to the previous clause's customer
+    let last = null;
+    for (const p of tx) {
+      const named = p.customer || p.newName || p.flags.ambiguous;
+      if (named) last = { customer: p.customer, newName: p.newName, candidates: p.candidates, flags: p.flags };
+      else if (last) { p.customer = last.customer; p.newName = last.newName; p.candidates = last.candidates; p.flags = Object.assign({}, p.flags, { newCustomer: last.flags.newCustomer, ambiguous: last.flags.ambiguous, missingCustomer: false }); }
+    }
+    const first = tx[0];
+    const sameCustomer = tx.every((p) => (p.customer && first.customer && p.customer.id === first.customer.id) || (p.newName && p.newName === first.newName));
+    return Object.assign({}, whole, {
+      intent: 'multi',
+      transactions: tx.map((p) => ({ intent: p.intent, amount: p.amount, items: p.items, breakdown: p.breakdown, customer: p.customer, newName: p.newName, candidates: p.candidates, flags: p.flags })),
+      sameCustomer,
+      customer: sameCustomer ? first.customer : null,
+      newName: sameCustomer ? first.newName : null,
+      candidates: first.candidates,
+      amount: null,
+      flags: Object.assign({}, whole.flags, { multi: true, newCustomer: tx.some((p) => p.flags.newCustomer), ambiguous: tx.some((p) => p.flags.ambiguous) }),
+      confidence: Math.min(0.8, Math.min.apply(null, tx.map((p) => p.confidence)))   // always ask before saving two entries
+    });
   }
 
   // "nahi, 430" / "Sharma nahi Verma" while a card is open

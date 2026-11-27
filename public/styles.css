@@ -184,3 +184,17 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 
 .toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 12px; z-index: 30; max-width: 90vw; font-weight: 600; }
 .offline-bar { background: var(--warn-bg); color: var(--warn); text-align: center; padding: 6px; font-weight: 700; font-size: 13px; border-radius: 10px; margin-bottom: 8px; }
+
+/* several transactions on one card */
+.tx-group + .tx-group { border-top: 1px dashed var(--line); margin-top: 14px; padding-top: 14px; }
+.tag.new { background: #fff3df; color: var(--warn); }
+.who-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.btn.link.inline { width: auto; padding: 0; font-size: 15px; white-space: nowrap; }
+.tx-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.tx-row:last-of-type { border-bottom: 0; }
+.tx-amt { font-family: "Baloo 2", sans-serif; font-weight: 800; font-size: 34px; line-height: 1; text-align: right; }
+.tx-amt small { display: block; font-size: 14px; font-weight: 600; color: var(--muted); }
+.tx-row.credit .tx-amt { color: var(--credit); }
+.tx-row.payment .tx-amt { color: var(--pay); }
+.tx-edit { border: 2px solid var(--line); background: var(--card); border-radius: 12px; width: 40px; height: 40px; font-size: 18px; }
+.tx-items { grid-column: 1 / -1; font-size: 15px; color: var(--muted); }
