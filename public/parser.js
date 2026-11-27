@@ -715,6 +715,62 @@
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // 8. App commands by voice: language, shop name, UPI ID, help, customer count
+  //    Returns { cmd, ... } or null. Never fires on a sentence with an amount in it.
+  // ---------------------------------------------------------------------------
+  const LANG_WORDS = [
+    ['hi', ['hindi', 'hindee', 'hindhi', 'hinglish', 'हिंदी', 'हिन्दी']],
+    ['en', ['english', 'inglish', 'angrezi', 'angreji', 'angrezee', 'इंग्लिश', 'अंग्रेजी', 'अंग्रेज़ी']],
+    ['mr', ['marathi', 'मराठी']],
+    ['ta', ['tamil', 'தமிழ்', 'तमिल']],
+    ['bn', ['bengali', 'bangla', 'bangali', 'বাংলা', 'बंगाली', 'बांग्ला']],
+    ['gu', ['gujarati', 'gujrati', 'ગુજરાતી', 'गुजराती']]
+  ];
+  const LANG_CUES = makeSet(['mein', 'me', 'main', 'mai', 'bolo', 'boliye', 'bolna', 'baat', 'karo', 'kijiye', 'kar', 'language', 'bhasha', 'bhasa', 'switch', 'change', 'badlo', 'badal', 'badle', 'in', 'speak', 'talk', 'use', 'mode', 'chalao', 'chahiye', 'set', 'to']);
+  function langOf(raw) {
+    const w = String(raw).toLowerCase();
+    for (const [code, words] of LANG_WORDS) if (words.some((x) => x === w || (!/[^\x00-\x7f]/.test(x) && x.length > 4 && similarity(w, x) >= 0.82))) return code;
+    const c = canonical(w);
+    for (const [code, words] of LANG_WORDS) if (words.some((x) => canonical(x) === c)) return code;
+    return null;
+  }
+  const TRAIL_VERBS = /\s+(rakho|rakhiye|rakh do|rakhdo|karo|kar do|kardo|kijiye|hai|he|h|badlo|badal do|set karo|please|plz|रखो|रखिए|रख दो|करो|कर दो|है|बदलो|बदल दो)\s*[.।!]*$/i;
+  function parseCommand(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return null;
+    const tokens = tokenize(raw);
+    const words = raw.toLowerCase().split(/[\s,.;:!?।"'“”]+/).filter(Boolean);
+    const hasAmount = numberGroups(tokens).some((g) => g.value >= 10);   // "do", "ek", "at" (aath) are not amounts here
+    // language: "English mein baat karo", "switch to Hindi", "भाषा हिंदी करो"
+    const langs = words.map(langOf).filter(Boolean);
+    const cue = tokens.some((t) => LANG_CUES.has(t.raw)) || words.some((w) => ['भाषा', 'में', 'मे', 'बोलो', 'बात', 'करो', 'बदलो'].includes(w));
+    if (langs.length && !hasAmount && (cue || words.length <= 2) && words.length <= 9) return { cmd: 'set_language', language: langs[langs.length - 1] };
+    // shop name: "dukaan ka naam Sharma Store rakho", "change shop name to Sharma Store"
+    let m = raw.match(/(?:dukaan|dukan|dukkan|दुकान|shop)\s*(?:ka|की|का|ki)?\s*(?:naam|name|नाम)\s*(?:hai|है|is|to|ko|को)?\s*(.+)$/i)
+      || raw.match(/(?:change|set|rename)\s+(?:the\s+|my\s+)?shop(?:'s)?\s+name\s+(?:to|as)?\s*(.+)$/i);
+    if (m) {
+      let name = m[1].replace(TRAIL_VERBS, '').replace(TRAIL_VERBS, '').replace(/^(badal ?kar|badalkar|change ?to|to)\s+/i, '').trim().replace(/[.।!]+$/, '');
+      if (name && name.length <= 60) return { cmd: 'set_shop_name', name: name.replace(/\b\w/g, (ch) => ch.toUpperCase()) };
+    }
+    // UPI ID: "UPI ID sharma store at the rate upi hai"
+    // (needs the word "ID", and never fires on a payment: "Verma ji ne UPI se 500 bheje")
+    const moneyWord = tokens.some((t) => KW.payment.has(t.raw) || KW.credit.has(t.raw)) || /\b(se|से|from|via|by)\b/i.test(raw.replace(/.*?(upi|यूपीआई)/i, ''));
+    m = moneyWord ? null : raw.match(/(?:upi|यूपीआई)\s*(?:id|आईडी|i\s?d)\s*(?:hai|है|is|to|ko|को|badlo|change to|set to)?\s*(.+)$/i);
+    if (m) {
+      let v = m[1].replace(TRAIL_VERBS, '').replace(TRAIL_VERBS, '').toLowerCase()
+        .replace(/\s*(at the rate of|at the rate|at sign|at|एट द रेट|एट|@)\s*/g, '@').replace(/\s+dot\s+/g, '.').replace(/\s+/g, '');
+      return { cmd: 'set_upi', upi: v, valid: /^[a-z0-9.\-_]{2,}@[a-z]{2,}$/.test(v) };
+    }
+    const toks = tokens.map((t) => t.c);
+    const hasW = (...ws) => ws.some((w) => toks.includes(canonical(w)) || words.includes(w));
+    // help
+    if (!hasAmount && (hasW('madad', 'help', 'मदद', 'sahayata') || /kya kar sakte|kya kya kar|kaise (use|chalaye|chalau|istemal)|what can you do|how (do i|to) use/i.test(raw))) return { cmd: 'help' };
+    // number of customers
+    if (!hasAmount && hasW('kitne', 'kitane', 'how', 'कितने') && hasW('grahak', 'customer', 'customers', 'ग्राहक', 'log')) return { cmd: 'customer_count' };
+    return null;
+  }
+
   // "nahi, 430" / "Sharma nahi Verma" while a card is open
   function parseCorrection(text, customers) {
     const tokens = tokenize(text);
@@ -753,7 +809,7 @@
 
   return {
     parse, parseCorrection, pickCandidate, extractPhoneDigits, validatePhone, parseHalfCorrection,
-    speakDigits, transliterate, canonical, skeleton, similarity, numberGroups, tokenize, matchCustomer,
+    speakDigits, transliterate, canonical, skeleton, similarity, numberGroups, tokenize, matchCustomer, parseCommand,
     isConfirm: (t) => parse(t).isConfirm, isDeny: (t) => parse(t).isDeny
   };
 });

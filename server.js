@@ -204,7 +204,7 @@ const AI_PROVIDER = KEYS.anthropic ? 'anthropic' : KEYS.llm ? 'llm' : KEYS.sarva
 const LLM_INSTRUCTIONS = `You turn ONE sentence spoken by an Indian kirana (grocery) shop owner into JSON for his credit ledger (khata).
 The sentence can be Hindi, Hinglish, English, Marathi, Tamil, Bengali or Gujarati, in any script, and is a speech transcript that may contain small errors.
 Return ONLY this JSON, nothing else:
-{"intent":"entries|balance_query|today_total|top_dues|reminder|add_phone|undo|summary|unknown","customer_name":string|null,"entries":[{"customer_name":string|null,"type":"credit|payment|cash_for_goods","amount":number,"items":[{"name":string,"qty":number|null,"unit":string|null}]}],"phone":string|null}
+{"intent":"entries|balance_query|today_total|top_dues|reminder|add_phone|undo|summary|set_language|set_shop_name|help|question|unknown","customer_name":string|null,"entries":[{"customer_name":string|null,"type":"credit|payment|cash_for_goods","amount":number,"items":[{"name":string,"qty":number|null,"unit":string|null}]}],"phone":string|null,"language":"hi|en|mr|ta|bn|gu"|null,"shop_name":string|null}
 
 Entry types:
 - credit: the customer now owes this much MORE (udhaar, "likh do", "khate mein", owes, on credit, the unpaid rest of a purchase).
@@ -219,6 +219,7 @@ Rules:
 5. If the person is in the known customers list, copy that name exactly. Otherwise write the name as spoken. Pronouns (usne, unhone, jiske, he, she, her) mean the person already named. Never invent a name; use null if nobody is named.
 6. Never invent an amount. The only amount you may calculate is the unpaid rest of a purchase (total minus paid).
 7. Use "entries" only when money or goods on credit change hands. "kitna baaki" / balance question -> balance_query; "yaad dilao" / remind -> reminder; aaj ka hisaab -> today_total; sabse zyada baaki -> top_dues.
+8. Asking the app to speak another language -> set_language with its code. Renaming the shop -> set_shop_name with shop_name. "madad" / how to use -> help. Any other question about the khata (this week, yesterday, last payment, who has not paid for long, a phone number...) -> question.
 
 Examples:
 "Khushi paid me 500 rupees and owes 500 more" -> {"intent":"entries","customer_name":"Khushi","entries":[{"customer_name":"Khushi","type":"cash_for_goods","amount":500,"items":[]},{"customer_name":"Khushi","type":"credit","amount":500,"items":[]}],"phone":null}
@@ -237,31 +238,67 @@ async function postJson(url, headers, body, ms) {
   } finally { clearTimeout(timer); }
 }
 
+async function aiChat(system, user, opts) {
+  opts = opts || {};
+  if (AI_PROVIDER === 'anthropic') {
+    const j = await postJson('https://api.anthropic.com/v1/messages', { 'x-api-key': KEYS.anthropic, 'anthropic-version': '2023-06-01' },
+      { model: ANTHROPIC_MODEL, max_tokens: opts.maxTokens || 500, system, messages: [{ role: 'user', content: user }] });
+    return (j.content || []).map((b) => b.text || '').join('');
+  }
+  if (AI_PROVIDER === 'llm') {
+    const j = await postJson(LLM_BASE_URL.replace(/\/$/, '') + '/chat/completions', { Authorization: 'Bearer ' + KEYS.llm },
+      { model: LLM_MODEL, temperature: 0, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
+    return j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
+  }
+  const body = { model: SARVAM_LLM_MODEL, temperature: 0, max_tokens: opts.maxTokens || 600, reasoning_effort: null,
+    messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+  if (opts.json) body.response_format = { type: 'json_object' };
+  let j;
+  try { j = await postJson('https://api.sarvam.ai/v1/chat/completions', { 'api-subscription-key': KEYS.sarvam }, body); }
+  catch (e) {
+    if (!(opts.json && (e.status === 400 || e.status === 422))) throw e;
+    delete body.response_format;
+    j = await postJson('https://api.sarvam.ai/v1/chat/completions', { 'api-subscription-key': KEYS.sarvam }, body);
+  }
+  return String(j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content || '' : '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+}
+
+// "Ask your khata": the owner's question is answered from the shop's own numbers, nothing else
+const ASK_INSTRUCTIONS = `You answer a kirana shop owner's question about his own credit ledger (khata).
+Use ONLY the JSON data you are given. Never invent a number, a name or a date. If the data cannot answer the question, say so in one short sentence and suggest something he can ask instead.
+Reply in at most two short sentences, spoken style, no lists, no markdown. Write amounts like ₹1,270. "balance" is what the customer still owes; a negative balance is an advance.
+Reply language: LANG.`;
+function khataFacts() {
+  const db = S().db;
+  const live = db.entries.filter((e) => e.status !== 'deleted');
+  const now = Date.now(), dayMs = 86400000, todayKey = today();
+  const sum = (list, intent) => list.filter((e) => e.intent === intent).reduce((a, e) => a + e.amount, 0);
+  const since = (days) => live.filter((e) => now - Date.parse(e.created_at) < days * dayMs);
+  const yKey = dayKey(new Date(now - dayMs).toISOString());
+  const period = (list) => ({ credit_given: sum(list, 'credit'), payments_received: sum(list, 'payment'), entries: list.length });
+  const customers = db.customers.slice(0, 200).map((c) => {
+    const mine = live.filter((e) => e.customer_id === c.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const bal = mine.reduce((a, e) => a + (e.intent === 'payment' ? -e.amount : e.amount), 0);
+    const lastPay = mine.filter((e) => e.intent === 'payment').pop(), lastCredit = mine.filter((e) => e.intent === 'credit').pop();
+    return { name: c.display_name, also_called: c.aliases || [], balance: bal, has_phone: !!c.phone,
+      last_payment: lastPay ? { date: dayKey(lastPay.created_at), amount: lastPay.amount } : null,
+      last_credit: lastCredit ? { date: dayKey(lastCredit.created_at), amount: lastCredit.amount } : null,
+      days_since_last_payment: lastPay ? Math.floor((now - Date.parse(lastPay.created_at)) / dayMs) : null };
+  });
+  return {
+    shop: db.shop.name, today: todayKey,
+    today_totals: period(live.filter((e) => dayKey(e.created_at) === todayKey)),
+    yesterday_totals: period(live.filter((e) => dayKey(e.created_at) === yKey)),
+    last_7_days: period(since(7)), last_30_days: period(since(30)),
+    total_due: customers.reduce((a, c) => a + Math.max(0, c.balance), 0),
+    customer_count: customers.length, customers
+  };
+}
+
 async function llmParse(text, customers) {
   const names = customers.map((c) => c.display_name + (c.aliases && c.aliases.length ? ' (also called ' + c.aliases.join(', ') + ')' : '')).join('; ');
   const user = `Known customers: ${names || 'none'}\nSentence: ${text}`;
-  let raw;
-  if (AI_PROVIDER === 'anthropic') {
-    const j = await postJson('https://api.anthropic.com/v1/messages', { 'x-api-key': KEYS.anthropic, 'anthropic-version': '2023-06-01' },
-      { model: ANTHROPIC_MODEL, max_tokens: 500, system: LLM_INSTRUCTIONS, messages: [{ role: 'user', content: user }] });
-    raw = (j.content || []).map((b) => b.text || '').join('');
-  } else if (AI_PROVIDER === 'llm') {
-    const j = await postJson(LLM_BASE_URL.replace(/\/$/, '') + '/chat/completions', { Authorization: 'Bearer ' + KEYS.llm },
-      { model: LLM_MODEL, temperature: 0, messages: [{ role: 'system', content: LLM_INSTRUCTIONS }, { role: 'user', content: user }] });
-    raw = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
-  } else {
-    // Sarvam-105B, reasoning off for speed, JSON mode
-    const body = { model: SARVAM_LLM_MODEL, temperature: 0, max_tokens: 600, reasoning_effort: null, response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: LLM_INSTRUCTIONS }, { role: 'user', content: user }] };
-    let j;
-    try { j = await postJson('https://api.sarvam.ai/v1/chat/completions', { 'api-subscription-key': KEYS.sarvam }, body); }
-    catch (e) {
-      if (e.status !== 400 && e.status !== 422) throw e;
-      delete body.response_format;                       // older deployments without JSON mode
-      j = await postJson('https://api.sarvam.ai/v1/chat/completions', { 'api-subscription-key': KEYS.sarvam }, body);
-    }
-    raw = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
-  }
+  const raw = await aiChat(LLM_INSTRUCTIONS, user, { json: true });
   const m = String(raw || '').replace(/<think>[\s\S]*?<\/think>/g, '').match(/\{[\s\S]*\}/);
   if (!m) throw new Error('ai: no json');
   return JSON.parse(m[0]);
@@ -448,6 +485,16 @@ async function handleApi(req, res, url) {
       const audio = await ttsSarvam(String(b.text || ''), (b.lang || S().db.shop.language || 'hi').slice(0, 2));
       return send(res, 200, audio, { 'Content-Type': 'audio/wav' });
     } catch (err) { console.warn('[tts]', err.message); return send(res, 502, { error: 'tts failed' }); }
+  }
+
+  if (p === '/api/ask' && m === 'POST') {
+    if (!AI_PROVIDER) return send(res, 501, { error: 'key not set' });
+    const b = await readJson(req);
+    const lang = { en: 'English', hi: 'Hinglish (Hindi in Roman letters, simple words)', mr: 'Marathi', ta: 'Tamil', bn: 'Bengali', gu: 'Gujarati' }[String(b.lang || S().db.shop.language || 'hi').slice(0, 2)] || 'Hinglish';
+    try {
+      const answer = await aiChat(ASK_INSTRUCTIONS.replace('LANG', lang), `Data: ${JSON.stringify(khataFacts())}\n\nQuestion: ${String(b.text || '').slice(0, 300)}`, { maxTokens: 300 });
+      return send(res, 200, { answer: answer.replace(/\*\*/g, '').slice(0, 400) });
+    } catch (err) { console.warn('[ask]', err.message); return send(res, 502, { error: 'ai failed' }); }
   }
 
   if (p === '/api/parse' && m === 'POST') {

@@ -34,7 +34,12 @@
       heard: 'Suna', saving_in: 'sec mein save hoga — "nahi" boliye rokne ke liye',
       readback_credit: '{name}, {amount} udhaar. Theek?', readback_payment: '{name} ne {amount} diye. Theek?',
       saved: 'Save ho gaya', saved_bal: 'Save. {name} ka ab {balance} baaki.', cancelled: 'Theek hai, cancel.',
-      not_clear: 'Awaaz saaf nahi aayi, phir boliye.', not_understood: 'Samajh nahi aaya. Aise boliye: Sharma ji 340 udhaar.',
+      not_clear: 'Awaaz saaf nahi aayi, phir boliye.', not_understood: 'Samajh nahi aaya. Aise boliye: Sharma ji 340 udhaar. Ya "madad" boliye.',
+      lang_title: 'Bhasha chuniye', lang_done: 'Ab main Hindi mein baat karunga.', lang_needs_key: 'Is bhasha ke liye Sarvam key chahiye. Abhi Hindi ya English chuniye.',
+      name_q: 'Dukaan ka naam "{name}" rakhein?', name_done: 'Dukaan ka naam ab {name} hai.', upi_q: 'UPI ID "{upi}" rakhein?', upi_done: 'UPI ID save ho gayi: {upi}', upi_bad: 'UPI ID samajh nahi aayi. Dukaan tab mein likh dijiye.',
+      count_is: 'Aapke {n} grahak hain. Kul baaki {due}.', thinking_q: 'Khata dekh raha hoon…', ai_answer: '🤖 Sarvam AI ne khate se bataya',
+      help_title: 'Aap yeh bol sakte hain', help_say: 'Aap udhaar, jama, hisaab, yaad dilana, number jodna aur bhasha badalna, sab bolkar kar sakte hain.',
+      help_rows: ['📕 Rakesh 350 udhaar', '📗 Verma ji ne 500 diye', '🛒 400 ka saman, 200 diye', '❓ Abdul bhai ka kitna baaki hai', '📊 Aaj ka hisaab · Kitne grahak hain', '💬 Verma ji ko yaad dilao', '📱 Pinky ka number jodo', '↩ Pichli entry hatao', '🌐 English mein baat karo', '🏪 Dukaan ka naam Sharma Store rakho', '🤖 Is hafte kitna paisa aaya? (Sarvam AI)'],
       ask_amount: 'Kitne rupaye?', ask_customer: 'Kiske khaate mein?', which: '{a} ya {b}?', which_title: 'Kaunse grahak?',
       new_customer: 'Naya grahak: {name}. Save karein?', new_customer_title: 'Naya grahak',
       link_phone: '{name} ka number jodein? Contact se chuniye ya number boliye.', link_title: 'Number jodein',
@@ -86,7 +91,12 @@
       heard: 'Heard', saving_in: 's to auto-save — say "no" to stop',
       readback_credit: '{name}, {amount} on credit. Correct?', readback_payment: '{name} paid {amount}. Correct?',
       saved: 'Saved', saved_bal: 'Saved. {name} now owes {balance}.', cancelled: 'Okay, cancelled.',
-      not_clear: 'I could not hear clearly, please say it again.', not_understood: 'Sorry, try: Sharma ji 340 credit.',
+      not_clear: 'I could not hear clearly, please say it again.', not_understood: 'Sorry, try: Sharma ji 340 credit. Or say "help".',
+      lang_title: 'Choose a language', lang_done: 'Okay, I will speak English now.', lang_needs_key: 'This language needs the Sarvam key. Please choose Hindi or English for now.',
+      name_q: 'Rename the shop to "{name}"?', name_done: 'The shop is now called {name}.', upi_q: 'Set the UPI ID to "{upi}"?', upi_done: 'UPI ID saved: {upi}', upi_bad: 'I could not get the UPI ID. Please type it in the Shop tab.',
+      count_is: 'You have {n} customers. Total due {due}.', thinking_q: 'Checking the khata…', ai_answer: '🤖 Answered by Sarvam AI from your khata',
+      help_title: 'You can say', help_say: 'You can record credit and payments, ask balances, send reminders, add numbers and change the language, all by voice.',
+      help_rows: ['📕 Rakesh 350 credit', '📗 Verma ji paid 500', '🛒 Goods worth 400, paid 200', '❓ What is Abdul bhai\'s balance', '📊 Today\'s total · How many customers', '💬 Remind Verma ji', '📱 Add Pinky\'s number', '↩ Undo the last entry', '🌐 Hindi mein baat karo', '🏪 Change shop name to Sharma Store', '🤖 How much came in this week? (Sarvam AI)'],
       ask_amount: 'How much?', ask_customer: 'Which customer?', which: '{a} or {b}?', which_title: 'Which customer?',
       new_customer: 'New customer: {name}. Save?', new_customer_title: 'New customer',
       link_phone: 'Add {name}\'s number? Pick a contact or say the number.', link_title: 'Add number',
@@ -516,11 +526,13 @@
     }
     if (opts.auto) return;
     app.ctx = null;
+    const cmd = P.parseCommand(text);
+    if (cmd) return runCommand(cmd);
     let r = P.parse(text, { customers: customers() });
 
     // With a key, the AI reads every money sentence (any language). The rules answer is the
     // fallback, and the AI's answer is only used after it passes the checks in fromAi().
-    const money = ['credit', 'payment', 'multi', 'unknown'].includes(r.intent) || r.confidence < 0.85;
+    const money = ['credit', 'payment', 'multi', 'unknown'].includes(r.intent) || r.confidence < 0.85 || (r.intent === 'balance_query' && !r.customer);
     if (app.config.llm && money && r.intent !== 'add_phone' && !r.isConfirm && !r.isDeny) {
       setLive(text + '  · ' + t('thinking'));
       // one read; only when it disagrees with the rules is a second read asked, and the two must agree
@@ -558,6 +570,16 @@
 
   function reconcileAi(r, ais, text) {
     const money = ais.filter((a) => a.intent === 'entries');
+    const other = ais[0];
+    // commands and questions the rules did not catch
+    // the rules found no real entry: no amount, or a balance question with nobody named
+    const noEntry = r.intent === 'unknown' || (['credit', 'payment'].includes(r.intent) && r.amount == null && !(r.flags && r.flags.fullPayment)) || (r.intent === 'balance_query' && !r.customer && !(r.flags && r.flags.ambiguous));
+    if (!money.length && other && (noEntry || ['multi', 'credit', 'payment'].indexOf(r.intent) < 0)) {
+      if (other.intent === 'set_language' && other.language) return Object.assign({}, r, { intent: 'command', command: { cmd: 'set_language', language: other.language } });
+      if (other.intent === 'set_shop_name' && other.shop_name) return Object.assign({}, r, { intent: 'command', command: { cmd: 'set_shop_name', name: String(other.shop_name).slice(0, 60) } });
+      if (other.intent === 'help') return Object.assign({}, r, { intent: 'command', command: { cmd: 'help' } });
+      if (other.intent === 'question' && noEntry) return Object.assign({}, r, { intent: 'question' });
+    }
     if (!money.length) {
       // the rules already know questions and reminders; the AI only helps when they are lost
       return r.intent === 'unknown' ? mergeLlm(r, ais[0]) : r;
@@ -711,7 +733,13 @@
           <div class="actions"><button class="btn yes" data-act="confirm">${t('yes')}</button><button class="btn no" data-act="cancel">${t('no')}</button></div></div>`);
         await speak(msg); return autoListen();
       }
+      case 'command':
+        return runCommand(r.command);
+      case 'question':
+        if (await askKhata(r.text) !== null) return;
+        // fall through when the AI could not answer
       default:
+        if (r.intent !== 'question' && app.config.llm && r.text && P.tokenize(r.text).length >= 3 && (await askKhata(r.text)) !== null) return;
         app.failures++;
         return sayAndShowError(app.failures >= 2 ? t('not_understood') : t('not_clear'), app.failures >= 2);
     }
@@ -992,6 +1020,7 @@
     stopCountdown(); cancelAutoListen();
     const ctx = app.ctx;
     if (!ctx) return;
+    if (ctx.type === 'command') return ctx.run();
     if (ctx.type === 'entry') return saveEntry(ctx.data);
     if (ctx.type === 'multi') return saveMulti(ctx.data);
     if (ctx.type === 'newcust') {
@@ -1363,6 +1392,82 @@
     chip.textContent = '🎙 ' + name + (app.config.llm ? ' + AI' : '');
   }
 
+  function renderLangButton() {
+    let b = $('#langBtn');
+    if (!b) {
+      b = document.createElement('button');
+      b.id = 'langBtn'; b.className = 'chip lang-chip'; b.type = 'button';
+      b.onclick = () => openLangPicker();
+      const bar = document.querySelector('.topbar'); if (bar) bar.appendChild(b);
+    }
+    const l = LANGS.find((x) => x.code === app.state.shop.language) || LANGS[0];
+    b.textContent = '🌐 ' + l.label;
+    b.setAttribute('aria-label', 'Language: ' + l.sub);
+  }
+  function openLangPicker() {
+    const ov = $('#overlay');
+    const k = app.config.keys || {};
+    ov.innerHTML = `<div class="sheet"><h2>${t('lang_title')}</h2><div class="langs">${LANGS.map((l) => {
+      const off = l.needsKey && !k.sarvam;
+      return `<button class="lang ${l.code === app.state.shop.language ? 'on' : ''}" data-pick-lang="${l.code}" ${off ? 'disabled' : ''}>${l.label}<small>${l.sub}${off ? ' · ' + t('needs_key') : ''}</small></button>`;
+    }).join('')}</div><div class="actions"><button class="btn ghost" data-pick-lang="">✕</button></div></div>`;
+    ov.classList.remove('hidden');
+    ov.onclick = (e) => {
+      const btn = e.target.closest('[data-pick-lang]');
+      if (!btn && e.target !== ov) return;
+      ov.classList.add('hidden'); ov.innerHTML = ''; ov.onclick = null;
+      if (btn && btn.dataset.pickLang) setLanguage(btn.dataset.pickLang);
+    };
+  }
+  async function setLanguage(code) {
+    const l = LANGS.find((x) => x.code === code);
+    if (!l) return;
+    if (l.needsKey && !(app.config.keys || {}).sarvam) return showInfo(t('lang_needs_key'));
+    app.state = await post('/api/shop', { language: code });
+    $('#view').innerHTML = '';
+    render();
+    renderStage(hintHtml());
+    toast('🌐 ' + l.label);
+    await speak(code === 'en' ? t('lang_done') : code === 'hi' ? t('lang_done') : l.hello);
+  }
+
+  // App commands spoken instead of tapped
+  async function runCommand(c) {
+    app.failures = 0;
+    const st = app.state;
+    if (c.cmd === 'set_language') return setLanguage(c.language);
+    if (c.cmd === 'help') {
+      app.ctx = null;
+      renderStage(`<div class="card"><div class="kicker">🎙 ${t('help_title')}</div><ul class="help-list">${t('help_rows').filter((x) => app.config.llm || !/AI/.test(x)).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
+      return speak(t('help_say'));
+    }
+    if (c.cmd === 'customer_count') return showInfo(t('count_is', { n: st.customers.length, due: rupees(st.total_due) }));
+    if (c.cmd === 'set_shop_name' || c.cmd === 'set_upi') {
+      if (c.cmd === 'set_upi' && !c.valid) return showInfo(t('upi_bad'));
+      const q = c.cmd === 'set_shop_name' ? t('name_q', { name: c.name }) : t('upi_q', { upi: c.upi });
+      app.ctx = { type: 'command', run: async () => {
+        app.state = await post('/api/shop', c.cmd === 'set_shop_name' ? { name: c.name } : { upi_id: c.upi });
+        app.ctx = null; render();
+        return showInfo(c.cmd === 'set_shop_name' ? t('name_done', { name: c.name }) : t('upi_done', { upi: c.upi }));
+      } };
+      renderStage(`<div class="card"><div class="kicker">${c.cmd === 'set_shop_name' ? '🏪' : '💳'}</div><div class="msg">${esc(q)}</div>
+        <div class="actions"><button class="btn yes" data-act="confirm">${t('yes')}</button><button class="btn no" data-act="cancel">${t('no')}</button></div></div>`);
+      await speak(q); return autoListen();
+    }
+  }
+
+  // Any other question about the khata, answered by the AI from the shop's own numbers
+  async function askKhata(text) {
+    setLive(text + '  · ' + t('thinking_q'));
+    try {
+      const res = await Promise.race([post('/api/ask', { text, lang: app.state.shop.language }), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 9000))]);
+      if (!res || !res.answer) throw new Error('empty');
+      app.failures = 0; app.ctx = null;
+      renderStage(`<div class="card"><div class="msg">${esc(res.answer)}</div><div class="ai-note">${t('ai_answer').replace('Sarvam AI', app.config.ai === 'sarvam' ? 'Sarvam AI' : 'AI')}</div></div>`);
+      return speak(res.answer);
+    } catch (e) { return null; }
+  }
+
   function render() {
     if (!app.state) return;
     $('#shopName').textContent = app.state.shop.name;
@@ -1370,6 +1475,7 @@
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === app.tab));
     renderEngineChip();
+    renderLangButton();
     if (app.tab === 'home') renderHome();
     else if (app.tab === 'customers') app.detailId ? renderDetail(app.detailId) : renderCustomers();
     else renderSettings();
