@@ -197,34 +197,73 @@ async function ttsSarvam(text, lang) {
   return Buffer.from(j.audios[0], 'base64');
 }
 
-const LLM_INSTRUCTIONS = `You read one sentence spoken by an Indian kirana shop owner (Hindi, Hinglish, English or a translation) and return ONLY JSON:
-{"intent":"credit|payment|balance_query|today_total|top_dues|reminder|add_phone|undo|summary|unknown","customer_name":string|null,"amount":number|null,"items":[{"name":string,"qty":number,"unit":string}],"phone":string|null}
-Rules: "udhaar/likho/credit" = credit; "diye/jama/paid" = payment. Convert Indian number words: dedh sau=150, dhai sau=250, saadhe teen sau=350, paune paanch sau=475, sava do hazaar=2250. Quantities of goods are items, not the amount. "likh do" means "write it", not 2. Phone numbers are 10 digits; drop +91.`;
+// The AI reads the whole sentence (any Indian language) and lists every money movement in it.
+// The app checks its answer against what was actually said before anything is saved.
+const SARVAM_LLM_MODEL = process.env.SARVAM_LLM_MODEL || 'sarvam-105b';
+const AI_PROVIDER = KEYS.anthropic ? 'anthropic' : KEYS.llm ? 'llm' : KEYS.sarvam ? 'sarvam' : null;
+const LLM_INSTRUCTIONS = `You turn ONE sentence spoken by an Indian kirana (grocery) shop owner into JSON for his credit ledger (khata).
+The sentence can be Hindi, Hinglish, English, Marathi, Tamil, Bengali or Gujarati, in any script, and is a speech transcript that may contain small errors.
+Return ONLY this JSON, nothing else:
+{"intent":"entries|balance_query|today_total|top_dues|reminder|add_phone|undo|summary|unknown","customer_name":string|null,"entries":[{"customer_name":string|null,"type":"credit|payment|cash_for_goods","amount":number,"items":[{"name":string,"qty":number|null,"unit":string|null}]}],"phone":string|null}
+
+Entry types:
+- credit: the customer now owes this much MORE (udhaar, "likh do", "khate mein", owes, on credit, the unpaid rest of a purchase).
+- payment: money the customer paid back towards what he already owed (diye, jama, wapas, paid, gave, returned, cleared).
+- cash_for_goods: cash paid on the spot for goods bought in this same sentence. It does not touch the ledger.
+
+Rules:
+1. Goods bought and partly paid: total 800, paid 300 -> cash_for_goods 300 + credit 500 (the rest). If the sentence says the remaining / rest / "more" / "udhaar hue" / "baaki rahe" is owed, the paid part is cash_for_goods.
+2. "X ne 300 diye, 500 udhaar" with no goods and no word for "the rest": payment 300 + credit 500.
+3. Amounts are rupees. Quantities of goods (2 kilo, 1 packet, 200 gram) are items, never amounts. "likh do" means "write it down", not 2.
+4. Indian number words: dedh sau 150, dhai sau 250, saadhe teen sau 350, paune paanch sau 475, sava do hazaar 2250.
+5. If the person is in the known customers list, copy that name exactly. Otherwise write the name as spoken. Pronouns (usne, unhone, jiske, he, she, her) mean the person already named. Never invent a name; use null if nobody is named.
+6. Never invent an amount. The only amount you may calculate is the unpaid rest of a purchase (total minus paid).
+7. Use "entries" only when money or goods on credit change hands. "kitna baaki" / balance question -> balance_query; "yaad dilao" / remind -> reminder; aaj ka hisaab -> today_total; sabse zyada baaki -> top_dues.
+
+Examples:
+"Khushi paid me 500 rupees and owes 500 more" -> {"intent":"entries","customer_name":"Khushi","entries":[{"customer_name":"Khushi","type":"cash_for_goods","amount":500,"items":[]},{"customer_name":"Khushi","type":"credit","amount":500,"items":[]}],"phone":null}
+"राकेश शर्मा ने 300 दिए, 500 उधार" -> payment 300 + credit 500
+"Pinky ne 2 kilo cheeni li, 90 rupaye udhaar" -> credit 90 with items [{"name":"cheeni","qty":2,"unit":"kilo"}]
+"Verma ji ne poora hisaab clear kar diya" -> {"intent":"entries","entries":[],"customer_name":"Verma ji"} (full payment without an amount: leave entries empty)`;
+
+async function postJson(url, headers, body, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms || 9000);
+  try {
+    const r = await fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: JSON.stringify(body), signal: ctrl.signal });
+    const text = await r.text();
+    if (!r.ok) { const e = new Error('ai ' + r.status + ' ' + text.slice(0, 200)); e.status = r.status; throw e; }
+    return JSON.parse(text);
+  } finally { clearTimeout(timer); }
+}
 
 async function llmParse(text, customers) {
-  const names = customers.map((c) => c.display_name + (c.aliases && c.aliases.length ? ' (' + c.aliases.join(', ') + ')' : '')).join('; ');
+  const names = customers.map((c) => c.display_name + (c.aliases && c.aliases.length ? ' (also called ' + c.aliases.join(', ') + ')' : '')).join('; ');
   const user = `Known customers: ${names || 'none'}\nSentence: ${text}`;
   let raw;
-  if (KEYS.anthropic) {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': KEYS.anthropic, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: ANTHROPIC_MODEL, max_tokens: 300, system: LLM_INSTRUCTIONS, messages: [{ role: 'user', content: user }] })
-    });
-    if (!r.ok) throw new Error('anthropic ' + r.status);
-    const j = await r.json();
+  if (AI_PROVIDER === 'anthropic') {
+    const j = await postJson('https://api.anthropic.com/v1/messages', { 'x-api-key': KEYS.anthropic, 'anthropic-version': '2023-06-01' },
+      { model: ANTHROPIC_MODEL, max_tokens: 500, system: LLM_INSTRUCTIONS, messages: [{ role: 'user', content: user }] });
     raw = (j.content || []).map((b) => b.text || '').join('');
+  } else if (AI_PROVIDER === 'llm') {
+    const j = await postJson(LLM_BASE_URL.replace(/\/$/, '') + '/chat/completions', { Authorization: 'Bearer ' + KEYS.llm },
+      { model: LLM_MODEL, temperature: 0, messages: [{ role: 'system', content: LLM_INSTRUCTIONS }, { role: 'user', content: user }] });
+    raw = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
   } else {
-    const r = await fetch(LLM_BASE_URL.replace(/\/$/, '') + '/chat/completions', {
-      method: 'POST', headers: { Authorization: 'Bearer ' + KEYS.llm, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: LLM_MODEL, temperature: 0, messages: [{ role: 'system', content: LLM_INSTRUCTIONS }, { role: 'user', content: user }] })
-    });
-    if (!r.ok) throw new Error('llm ' + r.status);
-    const j = await r.json();
+    // Sarvam-105B, reasoning off for speed, JSON mode
+    const body = { model: SARVAM_LLM_MODEL, temperature: 0, max_tokens: 600, reasoning_effort: null, response_format: { type: 'json_object' },
+      messages: [{ role: 'system', content: LLM_INSTRUCTIONS }, { role: 'user', content: user }] };
+    let j;
+    try { j = await postJson('https://api.sarvam.ai/v1/chat/completions', { 'api-subscription-key': KEYS.sarvam }, body); }
+    catch (e) {
+      if (e.status !== 400 && e.status !== 422) throw e;
+      delete body.response_format;                       // older deployments without JSON mode
+      j = await postJson('https://api.sarvam.ai/v1/chat/completions', { 'api-subscription-key': KEYS.sarvam }, body);
+    }
     raw = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
   }
-  const m = String(raw).match(/\{[\s\S]*\}/);
-  if (!m) throw new Error('llm: no json');
+  const m = String(raw || '').replace(/<think>[\s\S]*?<\/think>/g, '').match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('ai: no json');
   return JSON.parse(m[0]);
 }
 
@@ -243,7 +282,8 @@ async function handleApi(req, res, url) {
     return send(res, 200, {
       stt: KEYS.wispr ? 'wispr' : KEYS.sarvam ? 'sarvam' : 'browser',
       tts: KEYS.sarvam ? 'sarvam' : 'browser',
-      llm: !!(KEYS.llm || KEYS.anthropic),
+      llm: !!AI_PROVIDER,
+      ai: AI_PROVIDER,
       keys: { wispr: !!KEYS.wispr, sarvam: !!KEYS.sarvam, llm: !!(KEYS.llm || KEYS.anthropic) }
     });
   }
@@ -411,10 +451,11 @@ async function handleApi(req, res, url) {
   }
 
   if (p === '/api/parse' && m === 'POST') {
-    if (!KEYS.llm && !KEYS.anthropic) return send(res, 501, { error: 'key not set' });
+    if (!AI_PROVIDER) return send(res, 501, { error: 'key not set' });
     const b = await readJson(req);
-    try { return send(res, 200, { result: await llmParse(String(b.text || ''), S().db.customers) }); }
-    catch (err) { console.warn('[llm]', err.message); return send(res, 502, { error: 'llm failed' }); }
+    const t0 = Date.now();
+    try { const result = await llmParse(String(b.text || '').slice(0, 500), S().db.customers); return send(res, 200, { result, ms: Date.now() - t0, provider: AI_PROVIDER }); }
+    catch (err) { console.warn('[ai]', err.message); return send(res, 502, { error: 'ai failed', detail: String(err.message).slice(0, 200) }); }
   }
 
   return send(res, 404, { error: 'unknown api route' });
@@ -446,7 +487,7 @@ if (require.main === module) {
   loadDb();
   server.listen(PORT, () => {
     const mode = KEYS.wispr ? 'Wispr Flow API' : KEYS.sarvam ? 'Sarvam AI' : 'browser speech (no keys needed)';
-    console.log(`Bol-Khata running on http://localhost:${PORT}  |  speech: ${mode}  |  AI parser: ${KEYS.llm || KEYS.anthropic ? 'on' : 'built-in rules'}`);
+    console.log(`Bol-Khata running on http://localhost:${PORT}  |  speech: ${mode}  |  understanding: ${AI_PROVIDER ? AI_PROVIDER + ' AI + rules' : 'built-in rules'}`);
   });
 }
 module.exports = { server, loadDb, _db: () => S().db };

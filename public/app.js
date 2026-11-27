@@ -28,7 +28,7 @@
       all_cash: 'Poora paisa cash mila — udhaar nahi', implied: 'baaki ka udhaar', old_due: 'purane baaki mein',
       mismatch: 'Hisaab mel nahi kha raha: saman {total}, cash {paid}, udhaar {credit}. Rakam check kijiye.',
       hint_title: 'Mic dabaiye aur boliye', hint_sub: 'Jaise aap grahak se baat karte hain',
-      hold: 'Dabaake boliye, phir chhodiye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…',
+      hold: 'Dabaake boliye, phir chhodiye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…', ai_fixed: '🤖 Sarvam AI ne samjha', ai_agree: '🤖 Sarvam AI se jaancha',
       type_placeholder: 'Ya yahan likhiye…', send: 'Bhejo',
       credit: 'Udhaar', payment: 'Jama', yes: '✓ Haan', no: '✗ Nahi', edit: '✎ Badlein',
       heard: 'Suna', saving_in: 'sec mein save hoga — "nahi" boliye rokne ke liye',
@@ -80,7 +80,7 @@
       all_cash: 'Paid fully in cash — no credit', implied: 'the rest, on credit', old_due: 'towards old dues',
       mismatch: 'The numbers do not add up: goods {total}, cash {paid}, credit {credit}. Please check.',
       hint_title: 'Hold the mic and speak', hint_sub: 'The way you talk to customers',
-      hold: 'Hold, speak, release', listening: 'Listening…', thinking: 'Understanding…',
+      hold: 'Hold, speak, release', listening: 'Listening…', thinking: 'Understanding…', ai_fixed: '🤖 Understood by Sarvam AI', ai_agree: '🤖 Checked by Sarvam AI',
       type_placeholder: 'Or type here…', send: 'Send',
       credit: 'Credit', payment: 'Paid', yes: '✓ Yes', no: '✗ No', edit: '✎ Edit',
       heard: 'Heard', saving_in: 's to auto-save — say "no" to stop',
@@ -474,17 +474,99 @@
     app.ctx = null;
     let r = P.parse(text, { customers: customers() });
 
-    // the AI parser (if a key is set) only runs when the rules are unsure
-    if (app.config.llm && r.confidence < 0.85 && r.intent !== 'add_phone') {
-      try {
-        setLive(text + '  · ' + t('thinking'));
-        const { result } = await post('/api/parse', { text });
-        r = mergeLlm(r, result);
-      } catch (e) { /* keep rule result */ }
+    // With a key, the AI reads every money sentence (any language). The rules answer is the
+    // fallback, and the AI's answer is only used after it passes the checks in fromAi().
+    const money = ['credit', 'payment', 'multi', 'unknown'].includes(r.intent) || r.confidence < 0.85;
+    if (app.config.llm && money && r.intent !== 'add_phone' && !r.isConfirm && !r.isDeny) {
+      setLive(text + '  · ' + t('thinking'));
+      const ai = await askAi(text);
+      if (ai) r = reconcileAi(r, ai, text);
     }
     r.blob = blob;
     r.audioPromise = blob && blob.size > 1500 ? uploadAudio(blob) : null;
     await runIntent(r);
+  }
+
+  async function askAi(text) {
+    try {
+      const res = await Promise.race([post('/api/parse', { text }), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 4500))]);
+      return res && res.result ? res.result : null;
+    } catch (e) { return null; }
+  }
+
+  // what each answer would do to the khata, per customer: used to compare rules vs AI
+  function ledgerEffect(r) {
+    const out = {};
+    const txs = r.intent === 'multi' ? r.transactions : ['credit', 'payment'].includes(r.intent) ? [r] : [];
+    for (const x of txs) {
+      if (x.cashForPurchase || !x.amount) continue;
+      const k = x.customer ? x.customer.id : x.newName ? 'new:' + P.canonical(x.newName) : 'amb:' + (x.candidates || []).map((c) => c.id).join('|');
+      out[k] = (out[k] || 0) + (x.intent === 'payment' ? -x.amount : x.amount);
+    }
+    return out;
+  }
+  const sameEffect = (a, b) => { const ka = Object.keys(a).filter((k) => Math.abs(a[k]) > 0.01), kb = Object.keys(b).filter((k) => Math.abs(b[k]) > 0.01); return ka.length === kb.length && ka.every((k) => Math.abs(a[k] - (b[k] || 0)) < 0.5); };
+
+  function reconcileAi(r, ai, text) {
+    if (ai.intent !== 'entries') {
+      // the rules already know questions and reminders; the AI only helps when they are lost
+      return r.intent === 'unknown' ? mergeLlm(r, ai) : r;
+    }
+    const fromAiR = fromAi(ai, r, text);
+    if (!fromAiR) return r;
+    if (sameEffect(ledgerEffect(r), ledgerEffect(fromAiR))) { r.aiNote = 'agree'; return r; }
+    fromAiR.aiNote = 'fixed';
+    return fromAiR;
+  }
+
+  // Turns the AI's entries into the same shape the cards use, refusing anything that was not said
+  function fromAi(ai, r, text) {
+    const ents = (Array.isArray(ai.entries) ? ai.entries : []).filter((e) => e && ['credit', 'payment', 'cash_for_goods'].includes(e.type) && Number(e.amount) > 0);
+    if (!ents.length) return null;
+    const toks = P.tokenize(text);
+    const spoken = P.numberGroups(toks).map((g) => g.value);
+    const allowed = new Set(spoken.map((v) => Math.round(v * 100)));
+    for (const a of spoken) for (const b of spoken) { if (a > b) allowed.add(Math.round((a - b) * 100)); allowed.add(Math.round((a + b) * 100)); }
+    for (const a of spoken) { allowed.add(Math.round(a * 50)); }                 // "aadha diya": half of a spoken amount
+    if (!ents.every((e) => allowed.has(Math.round(Number(e.amount) * 100)))) return null;     // an amount nobody said
+    const ruleTx = r.intent === 'multi' ? r.transactions : [r];
+    const ruleWho = ruleTx.find((x) => x.customer || x.newName || (x.candidates && x.candidates.length > 1)) || {};
+    let prev = null;
+    const tx = [];
+    for (const e of ents) {
+      let who = null;
+      const name = String(e.customer_name || ai.customer_name || '').trim();
+      if (!name) who = prev || { customer: ruleWho.customer || null, newName: ruleWho.newName || null, candidates: ruleWho.candidates || [], flags: { newCustomer: !!(ruleWho.flags && ruleWho.flags.newCustomer), ambiguous: !!(ruleWho.flags && ruleWho.flags.ambiguous) } };
+      else {
+        const words = name.split(/\s+/).filter(Boolean);
+        const m = P.matchCustomer(words, customers());
+        if (m.best) who = { customer: { id: m.best.customer.id, name: m.best.customer.display_name, score: m.best.score }, newName: null, candidates: [], flags: {} };
+        else if (m.ambiguous) who = { customer: null, newName: null, candidates: m.candidates.map((x) => ({ id: x.customer.id, name: x.customer.display_name })), flags: { ambiguous: true } };
+        else {
+          // a new name must really have been said
+          const said = words.filter((w) => !/^(ji|jee|bhai|didi|sahab|aunty|uncle)$/i.test(w)).every((w) => toks.some((tk) => P.similarity(w, tk.raw) >= 0.72));
+          if (!said) return null;
+          who = { customer: null, newName: name.replace(/\s+/g, ' '), candidates: [], flags: { newCustomer: true } };
+        }
+      }
+      if (!who.customer && !who.newName && !(who.candidates && who.candidates.length)) return null;
+      prev = who;
+      const items = (Array.isArray(e.items) ? e.items : []).filter((it) => it && it.name).map((it) => ({ qty: it.qty != null && !isNaN(it.qty) ? Number(it.qty) : null, unit: it.unit || '', name: String(it.name) }));
+      tx.push({ intent: e.type === 'credit' ? 'credit' : 'payment', amount: Number(e.amount), items, breakdown: null, customer: who.customer, newName: who.newName, candidates: who.candidates,
+        flags: Object.assign({}, who.flags, e.type === 'cash_for_goods' ? { cashForPurchase: true } : {}), cashForPurchase: e.type === 'cash_for_goods' });
+    }
+    if (tx.every((x) => x.cashForPurchase)) tx.push(Object.assign({}, tx[0], { intent: 'credit', amount: 0, items: [], cashForPurchase: false, flags: Object.assign({}, tx[0].flags, { cashForPurchase: false, fullyPaidCash: true }) }));
+    const base = { breakdown: null, mismatch: null, transactions: undefined, purchaseTotal: null, confidence: 0.8 };
+    if (tx.length === 1) return Object.assign({}, r, base, tx[0], { flags: Object.assign({}, tx[0].flags), confidence: 0.8 });
+    const first = tx[0];
+    const sameCustomer = tx.every((x) => (x.customer && first.customer && x.customer.id === first.customer.id) || (x.newName && x.newName === first.newName));
+    return Object.assign({}, r, base, {
+      intent: 'multi', transactions: tx, sameCustomer,
+      purchaseTotal: tx.some((x) => x.cashForPurchase) ? tx.reduce((a, x) => a + (x.amount || 0), 0) : null,
+      customer: sameCustomer ? first.customer : null, newName: sameCustomer ? first.newName : null, candidates: first.candidates, amount: null,
+      flags: { multi: true, newCustomer: tx.some((x) => x.flags.newCustomer), ambiguous: tx.some((x) => x.flags.ambiguous) },
+      confidence: 0.75
+    });
   }
 
   function mergeLlm(r, llm) {
@@ -622,6 +704,7 @@
       ${balanceLine(before, r.amount, r.intent)}
       ${alert ? `<div class="alert">⚠️ ${esc(alert)}</div>` : ''}
       ${r.text ? `<div class="heard">🎙 ${t('you_said')}: “${esc(r.text)}”</div>` : ''}
+      ${r.aiNote ? `<div class="ai-note ${r.aiNote}">${t(r.aiNote === 'fixed' ? 'ai_fixed' : 'ai_agree').replace('Sarvam AI', app.config.ai === 'sarvam' ? 'Sarvam AI' : 'AI')}</div>` : ''}
       ${auto ? `<div class="countdown"><div id="cdbar"></div></div><div class="countdown-label" id="cdlabel"></div>` : ''}
       <div class="actions two">
         <button class="btn yes" data-act="confirm" ${r.amount == null ? 'disabled' : ''}>${t('right')}</button>
@@ -725,6 +808,7 @@
       </div>`).join('')}
       ${r.mismatch ? `<div class="alert">⚠️ ${esc(t('mismatch', { total: rupees(r.mismatch.total), paid: rupees(r.mismatch.paid), credit: rupees(r.mismatch.credit) }))}</div>` : ''}
       ${r.text ? `<div class="heard">🎙 ${t('you_said')}: “${esc(r.text)}”</div>` : ''}
+      ${r.aiNote ? `<div class="ai-note ${r.aiNote}">${t(r.aiNote === 'fixed' ? 'ai_fixed' : 'ai_agree').replace('Sarvam AI', app.config.ai === 'sarvam' ? 'Sarvam AI' : 'AI')}</div>` : ''}
       <div class="actions two">
         <button class="btn yes" data-act="confirm" ${missing ? 'disabled' : ''}>${t('right')}</button>
         <button class="btn no" data-act="cancel">${t('wrong')}</button>
@@ -1338,7 +1422,7 @@
       <div class="engine">
         <div>🎙 Speech-to-text: <b>${app.config.stt === 'wispr' ? 'Wispr Flow API' : app.config.stt === 'sarvam' ? 'Sarvam Saaras' : 'Browser (Chrome)'}</b></div>
         <div>🔊 Voice: <b>${app.config.tts === 'sarvam' ? 'Sarvam Bulbul' : 'Browser'}</b></div>
-        <div>🧠 Understanding: <b>Built-in Hinglish parser${app.config.llm ? ' + AI model (when unsure)' : ''}</b></div>
+        <div>🧠 Understanding: <b>${app.config.ai === 'sarvam' ? 'Sarvam-105B AI (every entry) + built-in rules as a safety check' : app.config.llm ? 'AI model (every entry) + built-in rules as a safety check' : 'Built-in Hinglish parser'}</b></div>
         <div class="note">WISPR_API_KEY ${k.wispr ? '✅' : '— key not set'} · SARVAM_API_KEY ${k.sarvam ? '✅' : '— key not set'} · LLM ${k.llm ? '✅' : '— key not set'}</div>
       </div>
       <h3 class="section">${t('reset_title')}</h3>
