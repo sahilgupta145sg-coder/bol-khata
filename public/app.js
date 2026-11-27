@@ -150,6 +150,24 @@
   // ---------------------------------------------------------------------------
   // Server calls (+ offline queue)
   // ---------------------------------------------------------------------------
+  // This browser's own private khata (the server keeps one per id)
+  const KHATA = (() => {
+    let k = '';
+    try { k = localStorage.getItem('bk_khata') || ''; } catch (e) {}
+    if (!/^[a-z0-9]{16,40}$/.test(k)) {
+      k = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+      try { localStorage.setItem('bk_khata', k); } catch (e) {}
+    }
+    return k;
+  })();
+  const rawFetch = window.fetch.bind(window);
+  window.fetch = (u, o) => {
+    if (typeof u === 'string' && u.startsWith('/api/')) {
+      o = Object.assign({}, o);
+      o.headers = Object.assign({}, o.headers, { 'X-Khata': KHATA });
+    }
+    return rawFetch(u, o);
+  };
   async function api(path, opts) {
     const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {}));
     let body = null;

@@ -17,7 +17,9 @@ Built for **India Runs on Voice** (Scaler × Wispr Flow) · Theme: **Livelihoods
 docker compose up --build
 ```
 
-Open **http://localhost:3000** in **Chrome** (desktop or Android). A demo shop with 8 customers and two weeks of udhaar loads automatically.
+Open **http://localhost:3000** in **Chrome** (desktop or Android). On first open you pick a language and either **start your own shop** (name, optional UPI ID, an empty khata) or **see the demo shop** with 8 customers and two weeks of udhaar.
+
+- **Every browser gets its own private khata.** Two people on the same link (or two judges on the live demo) never see or overwrite each other's data.
 
 - **No API keys are needed.** Speech recognition and the spoken read-back use Chrome's built-in engines. Understanding the sentence is done by Bol-Khata's own Hinglish parser.
 - No microphone? Type the same sentences in the box under the mic, or tap any of the example sentences.
@@ -52,7 +54,8 @@ At the counter, the owner's hands are busy weighing, packing and taking cash, bu
 - **Rush-hour confirmation:** confident entries auto-save after 4 seconds unless the owner says "nahi". Unsure ones (new name, two matches, unusual amount) always wait for "haan".
 - **Never a silent mistake:** every entry is read back. Ambiguity gets one short question, and the voice clip is kept as proof in disputes.
 - **Phone numbers by voice:** any style ("nau aath", "double five", "ninety eight", +91, leading 0), validated as 10 digits starting 6–9, read back in two halves, fix just one half, duplicate check with merge, "customer khud bolega", keypad after two failures, welcome WhatsApp to catch wrong numbers on day one.
-- **WhatsApp reminders and receipts** with itemised dues and a UPI pay link (`wa.me` + `upi://`). The owner always taps Send himself.
+- **WhatsApp reminders and receipts:** say "Verma ji ko yaad dilao" and a preview of the message appears (balance, recent udhaar and jama, the shop's UPI ID). One tap opens WhatsApp with it filled in; the owner presses Send from his own number.
+- **First-time setup by voice:** language, shop name (spoken or typed) and UPI ID; "Nayi shuruaat" in settings starts afresh or brings the demo back.
 - **Offline:** the app shell is cached (PWA). Entries made without internet are queued and sent later, with no double counting (idempotent `client_id`).
 
 ## Speech engines (optional keys)

@@ -31,25 +31,46 @@ fs.mkdirSync(AUDIO_DIR, { recursive: true });
 // ---------------------------------------------------------------------------
 // Storage: one JSON file, written atomically (tmp file + rename)
 // ---------------------------------------------------------------------------
-let db;
-function loadDb() {
-  try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
-  catch (e) { db = null; }
-  if (!db || !db.shop) {
-    db = process.env.SEED_DEMO === 'false'
-      ? { shop: { name: 'Meri Dukaan', language: 'hi', upi_id: '' }, customers: [], entries: [] }
-      : seedDemo();
-    saveDb();
+// One khata per browser: each visitor's app sends its own random id (X-Khata header) and gets a
+// private copy of the shop, so on a shared live link nobody can see or wipe anyone else's data.
+// Requests without the header use the single default khata (db.json).
+const { AsyncLocalStorage } = require('node:async_hooks');
+const KHATA_DIR = path.join(DATA_DIR, 'khata');
+const MAX_IN_MEMORY = 300;
+const als = new AsyncLocalStorage();
+const slots = new Map();
+const freshDb = () => process.env.SEED_DEMO === 'false'
+  ? { shop: { name: 'Meri Dukaan', language: 'hi', upi_id: '' }, customers: [], entries: [] }
+  : seedDemo();
+function openSlot(key) {
+  let s = slots.get(key);
+  if (s) { slots.delete(key); slots.set(key, s); return s; }   // keep most recent last
+  const file = key === 'default' ? DB_FILE : path.join(KHATA_DIR, key + '.json');
+  let data = null;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { data = null; }
+  s = { key, file, db: data && data.shop ? data : freshDb(), timer: null };
+  slots.set(key, s);
+  if (!data || !data.shop) writeSlot(s);
+  while (slots.size > MAX_IN_MEMORY) {                           // drop the least recently used (already on disk)
+    const [oldKey, old] = slots.entries().next().value;
+    if (old.timer) { clearTimeout(old.timer); writeSlot(old); }
+    slots.delete(oldKey);
   }
+  return s;
 }
-let saveTimer = null;
+function writeSlot(s) {
+  s.timer = null;
+  fs.mkdirSync(path.dirname(s.file), { recursive: true });
+  const tmp = s.file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(s.db, null, 1));
+  fs.renameSync(tmp, s.file);
+}
+const S = () => als.getStore() || openSlot('default');
+function loadDb() { slots.delete('default'); openSlot('default'); }
 function saveDb() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const tmp = DB_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
-    fs.renameSync(tmp, DB_FILE);
-  }, 50);
+  const s = S();
+  clearTimeout(s.timer);
+  s.timer = setTimeout(() => writeSlot(s), 50);
 }
 const id = (p) => p + '_' + crypto.randomBytes(5).toString('hex');
 // Indian shops close their day in IST, whatever timezone the server runs in
@@ -59,7 +80,7 @@ const today = () => dayKey(new Date().toISOString());
 
 // balances are always computed from entries, so they can never drift
 function customerView(c) {
-  const mine = db.entries.filter((e) => e.customer_id === c.id && e.status !== 'deleted');
+  const mine = S().db.entries.filter((e) => e.customer_id === c.id && e.status !== 'deleted');
   let balance = 0, credits = 0, creditSum = 0, oldestOpen = null, lastAt = null;
   for (const e of mine.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     if (e.intent === 'credit') { balance += e.amount; credits++; creditSum += e.amount; if (!oldestOpen) oldestOpen = e.created_at; }
@@ -73,14 +94,14 @@ function customerView(c) {
   };
 }
 function stateView() {
-  const customers = db.customers.map(customerView).sort((a, b) => b.balance - a.balance);
+  const customers = S().db.customers.map(customerView).sort((a, b) => b.balance - a.balance);
   const t = today();
-  const todays = db.entries.filter((e) => e.status !== 'deleted' && dayKey(e.created_at) === t);
+  const todays = S().db.entries.filter((e) => e.status !== 'deleted' && dayKey(e.created_at) === t);
   const sum = (arr) => arr.reduce((s, e) => s + e.amount, 0);
   return {
-    shop: db.shop,
+    shop: S().db.shop,
     customers,
-    entries: db.entries.filter((e) => e.status !== 'deleted').sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 60),
+    entries: S().db.entries.filter((e) => e.status !== 'deleted').sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 60),
     today: {
       credit: sum(todays.filter((e) => e.intent === 'credit')),
       payment: sum(todays.filter((e) => e.intent === 'payment')),
@@ -210,7 +231,7 @@ async function llmParse(text, customers) {
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
-function findCustomer(cid) { return db.customers.find((c) => c.id === cid); }
+function findCustomer(cid) { return S().db.customers.find((c) => c.id === cid); }
 
 async function handleApi(req, res, url) {
   const p = url.pathname;
@@ -231,7 +252,7 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/shop' && m === 'POST') {
     const b = await readJson(req);
-    for (const k of ['name', 'language', 'upi_id', 'owner_name']) if (typeof b[k] === 'string') db.shop[k] = b[k].trim().slice(0, 80);
+    for (const k of ['name', 'language', 'upi_id', 'owner_name']) if (typeof b[k] === 'string') S().db.shop[k] = b[k].trim().slice(0, 80);
     saveDb();
     return send(res, 200, stateView());
   }
@@ -241,8 +262,8 @@ async function handleApi(req, res, url) {
     const b = await readJson(req);
     if (b.confirm !== 'yes') return send(res, 400, { error: 'confirm required' });
     const shop = { name: String(b.name || '').trim().slice(0, 80) || 'Meri Dukaan', language: String(b.language || 'hi').slice(0, 5), upi_id: String(b.upi_id || '').trim().slice(0, 80), owner_name: '' };
-    db = b.demo ? seedDemo() : { shop, customers: [], entries: [] };
-    if (b.demo) { db.shop.language = shop.language; }
+    S().db = b.demo ? seedDemo() : { shop, customers: [], entries: [] };
+    if (b.demo) { S().db.shop.language = shop.language; }
     saveDb();
     return send(res, 200, stateView());
   }
@@ -260,9 +281,9 @@ async function handleApi(req, res, url) {
     const c = {
       id: id('c'), display_name: name.slice(0, 60), english_name: String(b.english_name || Parser.transliterate(name)).slice(0, 60),
       aliases: Array.isArray(b.aliases) ? b.aliases.slice(0, 10) : [], phone, phone_source: phone ? (b.phone_source || 'keypad') : null,
-      language: b.language || db.shop.language || 'hi', receipts_on: false, created_at: new Date().toISOString()
+      language: b.language || S().db.shop.language || 'hi', receipts_on: false, created_at: new Date().toISOString()
     };
-    db.customers.push(c); saveDb();
+    S().db.customers.push(c); saveDb();
     return send(res, 201, { customer: customerView(c), state: stateView() });
   }
 
@@ -271,7 +292,7 @@ async function handleApi(req, res, url) {
     // the full khata of one customer: every entry, oldest first, with running balance
     const c = findCustomer(mm[1]);
     if (!c) return send(res, 404, { error: 'customer not found' });
-    const list = db.entries.filter((e) => e.customer_id === c.id && e.status !== 'deleted').sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const list = S().db.entries.filter((e) => e.customer_id === c.id && e.status !== 'deleted').sort((a, b) => a.created_at.localeCompare(b.created_at));
     let bal = 0, credit = 0, paid = 0;
     const rows = list.map((e) => {
       if (e.intent === 'credit') { bal += e.amount; credit += e.amount; } else { bal -= e.amount; paid += e.amount; }
@@ -288,7 +309,7 @@ async function handleApi(req, res, url) {
       else {
         const v = Parser.validatePhone(b.phone);
         if (!v.ok) return send(res, 400, { error: 'bad phone', message: v.message });
-        const dupe = db.customers.find((o) => o.id !== c.id && o.phone === v.phone);
+        const dupe = S().db.customers.find((o) => o.id !== c.id && o.phone === v.phone);
         if (dupe && !b.force) return send(res, 409, { error: 'duplicate phone', duplicate: { id: dupe.id, name: dupe.display_name } });
         c.phone = v.phone; c.phone_source = b.phone_source || 'keypad';
       }
@@ -310,10 +331,10 @@ async function handleApi(req, res, url) {
     const b = await readJson(req);
     const from = findCustomer(b.from_id);
     if (!into || !from || into.id === from.id) return send(res, 400, { error: 'bad merge' });
-    for (const e of db.entries) if (e.customer_id === from.id) e.customer_id = into.id;
+    for (const e of S().db.entries) if (e.customer_id === from.id) e.customer_id = into.id;
     into.aliases = Array.from(new Set(into.aliases.concat(from.aliases, [from.display_name])));
     if (!into.phone && from.phone) { into.phone = from.phone; into.phone_source = from.phone_source; }
-    db.customers = db.customers.filter((c) => c.id !== from.id);
+    S().db.customers = S().db.customers.filter((c) => c.id !== from.id);
     saveDb();
     return send(res, 200, { customer: customerView(into), state: stateView() });
   }
@@ -322,7 +343,7 @@ async function handleApi(req, res, url) {
     const b = await readJson(req);
     // offline replays send the same client_id again: never double-count
     if (b.client_id) {
-      const existing = db.entries.find((e) => e.client_id === b.client_id);
+      const existing = S().db.entries.find((e) => e.client_id === b.client_id);
       if (existing) return send(res, 200, { entry: existing, state: stateView(), duplicate: true });
     }
     const c = findCustomer(b.customer_id);
@@ -336,13 +357,13 @@ async function handleApi(req, res, url) {
       audio_id: b.audio_id || null, confidence: Number(b.confidence) || null, status: b.status === 'needs_check' ? 'needs_check' : 'saved',
       created_at: b.created_at && !isNaN(Date.parse(b.created_at)) ? new Date(b.created_at).toISOString() : new Date().toISOString()
     };
-    db.entries.push(e); saveDb();
+    S().db.entries.push(e); saveDb();
     return send(res, 201, { entry: e, customer: customerView(c), state: stateView() });
   }
 
   mm = p.match(/^\/api\/entries\/([\w-]+)$/);
   if (mm && (m === 'DELETE' || m === 'PATCH')) {
-    const e = db.entries.find((x) => x.id === mm[1]);
+    const e = S().db.entries.find((x) => x.id === mm[1]);
     if (!e) return send(res, 404, { error: 'entry not found' });
     if (m === 'DELETE') e.status = 'deleted';
     else {
@@ -366,8 +387,8 @@ async function handleApi(req, res, url) {
   if (p === '/api/stt' && m === 'POST') {
     if (!KEYS.wispr && !KEYS.sarvam) return send(res, 501, { error: 'key not set', message: 'No WISPR_API_KEY or SARVAM_API_KEY: the app uses the browser speech engine instead.' });
     const wav = await readBody(req, 8e6);
-    const lang = (url.searchParams.get('lang') || db.shop.language || 'hi').slice(0, 2);
-    const names = db.customers.flatMap((c) => [c.display_name, c.english_name].concat(c.aliases || [])).filter(Boolean);
+    const lang = (url.searchParams.get('lang') || S().db.shop.language || 'hi').slice(0, 2);
+    const names = S().db.customers.flatMap((c) => [c.display_name, c.english_name].concat(c.aliases || [])).filter(Boolean);
     const providers = [];
     if (KEYS.wispr && (lang === 'hi' || lang === 'en')) providers.push(sttWispr);
     if (KEYS.sarvam) providers.push(sttSarvam);
@@ -384,7 +405,7 @@ async function handleApi(req, res, url) {
     if (!KEYS.sarvam) return send(res, 501, { error: 'key not set' });
     const b = await readJson(req);
     try {
-      const audio = await ttsSarvam(String(b.text || ''), (b.lang || db.shop.language || 'hi').slice(0, 2));
+      const audio = await ttsSarvam(String(b.text || ''), (b.lang || S().db.shop.language || 'hi').slice(0, 2));
       return send(res, 200, audio, { 'Content-Type': 'audio/wav' });
     } catch (err) { console.warn('[tts]', err.message); return send(res, 502, { error: 'tts failed' }); }
   }
@@ -392,7 +413,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/parse' && m === 'POST') {
     if (!KEYS.llm && !KEYS.anthropic) return send(res, 501, { error: 'key not set' });
     const b = await readJson(req);
-    try { return send(res, 200, { result: await llmParse(String(b.text || ''), db.customers) }); }
+    try { return send(res, 200, { result: await llmParse(String(b.text || ''), S().db.customers) }); }
     catch (err) { console.warn('[llm]', err.message); return send(res, 502, { error: 'llm failed' }); }
   }
 
@@ -402,7 +423,11 @@ async function handleApi(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
+    if (url.pathname.startsWith('/api/')) {
+      const k = String(req.headers['x-khata'] || '');
+      const slot = /^[a-z0-9]{16,40}$/.test(k) ? openSlot(k) : openSlot('default');
+      return await als.run(slot, () => handleApi(req, res, url));
+    }
     const am = url.pathname.match(/^\/audio\/(a_[a-f0-9]+\.(webm|wav))$/);
     if (am) {
       const f = path.join(AUDIO_DIR, am[1]);
@@ -424,4 +449,4 @@ if (require.main === module) {
     console.log(`Bol-Khata running on http://localhost:${PORT}  |  speech: ${mode}  |  AI parser: ${KEYS.llm || KEYS.anthropic ? 'on' : 'built-in rules'}`);
   });
 }
-module.exports = { server, loadDb, _db: () => db };
+module.exports = { server, loadDb, _db: () => S().db };
