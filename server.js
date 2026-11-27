@@ -14,6 +14,8 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const AUDIO_DIR = path.join(DATA_DIR, 'audio');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// a fingerprint of the app's files: open pages compare it and reload themselves after a deploy
+const BUILD = crypto.createHash('sha1').update(['index.html', 'app.js', 'parser.js', 'styles.css', 'sw.js'].map((f) => { try { return fs.readFileSync(path.join(PUBLIC_DIR, f)); } catch (e) { return ''; } }).join('|')).digest('hex').slice(0, 12);
 const KEYS = {
   wispr: process.env.WISPR_API_KEY || '',
   sarvam: process.env.SARVAM_API_KEY || '',
@@ -321,6 +323,7 @@ async function handleApi(req, res, url) {
       tts: KEYS.sarvam ? 'sarvam' : 'browser',
       llm: !!AI_PROVIDER,
       ai: AI_PROVIDER,
+      build: BUILD,
       keys: { wispr: !!KEYS.wispr, sarvam: !!KEYS.sarvam, llm: !!(KEYS.llm || KEYS.anthropic) }
     });
   }

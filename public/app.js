@@ -1840,6 +1840,15 @@
     maybeSetup();
     flushQueue();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    // a newer version was deployed: reload quietly, but never in the middle of an entry or while listening
+    const checkUpdate = async () => {
+      try {
+        const c = await fetch('/api/config', { cache: 'no-store' }).then((r) => r.json());
+        if (c.build && app.config.build && c.build !== app.config.build && !app.ctx && !app.listening && !document.querySelector('#overlay:not(.hidden)')) location.reload();
+      } catch (e) { /* offline: keep going */ }
+    };
+    setInterval(checkUpdate, 60000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
   })();
 
   // for tests / debugging in the console
