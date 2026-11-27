@@ -495,7 +495,7 @@
       case 'payment':
         app.failures = 0;
         if (r.flags.ambiguous) return showChooseCard(r);
-        if (r.flags.newCustomer) return startMulti(asMulti(r));
+        if (r.flags.newCustomer) return startMulti(asMulti(r));   // (a near match was already asked above)
         if (!r.customer) { app.ctx = { type: 'entry', data: r }; return showAsk(t('ask_customer')); }
         if (r.flags.fullPayment) {
           const c = customerById(r.customer.id);
@@ -606,11 +606,11 @@
 
   async function showChooseCard(r, link) {
     app.ctx = { type: 'choose', candidates: r.candidates, base: r, multi: link && link.multi, tx: link && link.tx };
-    const names = r.candidates.map((c) => c.name);
-    const q = t('which', { a: names[0], b: names[1] || '' });
+    const names = r.candidates.map((c) => (c.isNew ? t('new_tag') + ' ' + c.name : c.name));
+    const q = t('which', { a: names[0], b: names.slice(1).join(uiLang() === 'en' ? ' or ' : ' ya ') || '' });
     renderStage(`<div class="card warn"><div class="kicker">${t('which_title')}</div><div class="msg">${esc(q)}</div>
       ${r.amount != null ? `<div class="amount" style="font-size:32px">${rupees(r.amount)}</div>` : ''}
-      <div class="actions">${r.candidates.map((c) => `<button class="btn primary" data-act="pick" data-id="${esc(c.id)}">${esc(c.name)}</button>`).join('')}
+      <div class="actions">${r.candidates.map((c) => `<button class="btn ${c.isNew ? 'ghost' : 'primary'}" data-act="pick" data-id="${esc(c.id)}">${c.isNew ? '✨ ' + t('new_tag') + ': ' : ''}${esc(c.name)}</button>`).join('')}
       <button class="btn ghost" data-act="cancel">${t('no')}</button></div></div>`);
     await speak(q); autoListen();
   }
@@ -755,10 +755,17 @@
     const chosen = { id: pick.id, name: pick.name, score: 1 };
     if (ctx.multi) {
       const ids = (ctx.tx.candidates || []).map((x) => x.id).join();
-      for (const tx of ctx.multi.transactions) if (!tx.customer && tx.flags && tx.flags.ambiguous && (tx.candidates || []).map((x) => x.id).join() === ids) { tx.customer = chosen; tx.flags = Object.assign({}, tx.flags, { ambiguous: false }); }
+      for (const tx of ctx.multi.transactions) if (!tx.customer && tx.flags && tx.flags.ambiguous && (tx.candidates || []).map((x) => x.id).join() === ids) {
+        if (pick.id === '__new__') { tx.newName = pick.name; tx.flags = Object.assign({}, tx.flags, { ambiguous: false, newCustomer: true }); }
+        else { tx.customer = chosen; tx.flags = Object.assign({}, tx.flags, { ambiguous: false }); }
+      }
       return startMulti(ctx.multi);
     }
     const r = ctx.base;
+    if (pick.id === '__new__') {                 // "naya grahak": keep the spoken name as a new customer
+      r.customer = null; r.newName = pick.name; r.flags = Object.assign({}, r.flags, { ambiguous: false, newCustomer: true });
+      return startMulti(asMulti(r));
+    }
     r.customer = chosen; r.flags.ambiguous = false;
     if (r.intent === 'balance_query') return showBalance(customerById(pick.id));
     if (r.intent === 'reminder') return sendReminder(customerById(pick.id));

@@ -387,7 +387,7 @@
     const top = scored[0];
     const close = scored.filter((s) => top.score - s.score < 0.06);
     const ambiguous = close.length > 1;
-    return { best: top.score >= 0.8 && !ambiguous ? top : null, candidates: (ambiguous ? close : scored).slice(0, 3), ambiguous };
+    return { best: top.score >= 0.86 && !ambiguous ? top : null, candidates: (ambiguous ? close : scored).slice(0, 3), ambiguous };
   }
 
   // ---------------------------------------------------------------------------
@@ -531,13 +531,20 @@
       // "Pinky didi kal wali" -> prefer the shortest start that is a known customer
       for (let n = span.length - 1; n >= 1 && !m.best && !m.ambiguous; n--) {
         const shorter = matchCustomer(span.slice(0, n), customers);
-        if (shorter.best || shorter.ambiguous) { m = shorter; span.length = n; }
+        // only a near-exact known name may drop the extra words ("Pinky kal wali"), never "Ramesh Yadav" -> "Rakesh"
+        if ((shorter.best && shorter.best.score >= 0.95) || (shorter.ambiguous && shorter.candidates[0].score >= 0.95)) { m = shorter; span.length = n; }
       }
       if (m.best) result.customer = { id: m.best.customer.id, name: m.best.customer.display_name || m.best.customer.english_name, score: Math.round(m.best.score * 100) / 100 };
       result.candidates = m.candidates.map((s) => ({ id: s.customer.id, name: s.customer.display_name || s.customer.english_name, score: Math.round(s.score * 100) / 100 }));
       if (m.ambiguous) result.flags.ambiguous = true;
       if (!m.best && !m.ambiguous) {
         if (atStart || (opts.laterClause && followedByMarker)) { result.newName = titleCase(span.map((w) => displayWord(w, shown))); result.flags.newCustomer = true; }
+        // close to a known customer but not sure: ask "Rakesh Sharma, or a new customer?"
+        if (result.newName && m.candidates.length) {
+          result.candidates = m.candidates.map((x) => ({ id: x.customer.id, name: x.customer.display_name || x.customer.english_name, score: Math.round(x.score * 100) / 100 }))
+            .concat([{ id: '__new__', name: result.newName, isNew: true }]);
+          result.flags.ambiguous = true; result.flags.nearMatch = true;
+        }
         result.newNameAtStart = atStart;
         result.newNameMarked = followedByMarker;
       }
@@ -705,6 +712,8 @@
   // the owner picks between candidates by saying a name or "pehla/doosra"
   function pickCandidate(text, candidates) {
     const tokens = tokenize(text);
+    const fresh = candidates.find((c) => c.isNew);
+    if (fresh && tokens.some((t) => ['naya', 'nai', 'new', 'alag', 'dusra', 'doosra'].includes(t.c))) return fresh;
     if (tokens.some((t) => FIRST_HALF.has(t.raw))) return candidates[0] || null;
     if (tokens.some((t) => SECOND_HALF.has(t.raw))) return candidates[1] || null;
     let best = null, bestScore = 0;

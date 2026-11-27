@@ -68,7 +68,8 @@ const S = [
   ['पिंकी 50 उधार, गुड्डू ने 100 दिए।', { 'Pinky': 50, 'गुड्डू': -100 }],
   ['पिंकी ने 200 दिए, उसके बाद 300 उधार लिए।', { 'Pinky': 100 }],
   ['उसने 200 दिए।', { '?': -200 }],
-  ['जिसने 300 उधार लिया।', { '?': 300 }]
+  ['जिसने 300 उधार लिया।', { '?': 300 }],
+  ['रमेश यादव ने 400 का सामान लिया, उन्होंने 150 दिए, बाकी उधार।', { 'रमेश यादव': 250 }]
 ];
 
 test('30 natural sentences: exact khata effect, no fake names', () => {
@@ -77,10 +78,23 @@ test('30 natural sentences: exact khata effect, no fake names', () => {
     const r = P.parse(text, { customers });
     // a full settlement needs the balance: fill it like the app does
     if (r.flags && r.flags.fullPayment && r.customer) r.amount = customers.find((c) => c.id === r.customer.id) ? { c_sunita: 530, c_pinky: 95 }[r.customer.id] : null;
+    // a near match asks first; for the ledger check, take the "new customer" answer
+    if (r.flags && r.flags.nearMatch) { const fix = (x) => { if (x.flags && x.flags.nearMatch) { x.customer = null; } }; fix(r); (r.transactions || []).forEach(fix); }
     const got = ledgerEffect(r);
     if (expected === null) { if (!r.flags.ambiguous) failures.push(text + '  -> should ask which Sharma'); continue; }
     try { assert.deepStrictEqual(got, expected); }
     catch (e) { failures.push(`${text}\n   expected ${JSON.stringify(expected)}  got ${JSON.stringify(got)}  [${r.intent}]`); }
   }
   assert.strictEqual(failures.length, 0, '\n' + failures.join('\n'));
+});
+
+test('near names never land on the wrong khata', () => {
+  const r = P.parse('रमेश 100 उधार', { customers });
+  assert.ok(r.flags.ambiguous && r.flags.nearMatch, 'asks first');
+  assert.ok(r.candidates.some((c) => c.id === 'c_rakesh') && r.candidates.some((c) => c.isNew), 'offers Rakesh or new');
+  assert.strictEqual(r.customer, null);
+  assert.strictEqual(P.pickCandidate('naya', r.candidates).isNew, true);
+  assert.strictEqual(P.pickCandidate('Rakesh', r.candidates).id, 'c_rakesh');
+  const m = P.parse('रमेश यादव ने 400 का सामान लिया, 150 दिए', { customers });
+  assert.ok(m.transactions.every((x) => !x.customer), 'never Rakesh Sharma');
 });
