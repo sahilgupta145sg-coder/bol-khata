@@ -5,7 +5,9 @@
   const P = window.BolParser;
   const $ = (sel, el) => (el || document).querySelector(sel);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const rupees = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const rupees = (n) => (Number(n) < 0 ? '−' : '') + '₹' + Math.abs(Number(n || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  // a balance below zero means the customer has paid in advance
+  const balText = (n) => (Number(n) < 0 ? 'Advance ' + rupees(-n) : rupees(n));
 
   // ---------------------------------------------------------------------------
   // Words the app says and shows (Hindi/Hinglish default, English option)
@@ -695,6 +697,7 @@
     const made = {};
     const ids = [];
     app.ctx = null;
+    const audioId = r.audioPromise ? await Promise.race([r.audioPromise, new Promise((res) => setTimeout(() => res(null), 2500))]) : null;
     try {
       for (const tx of r.transactions) {
         if (tx.amount == null || tx.amount <= 0) continue;
@@ -705,7 +708,7 @@
         }
         const res = await post('/api/entries', {
           client_id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), customer_id: cid, intent: tx.intent,
-          amount: tx.amount, items: tx.items || [], transcript: r.text || '', confidence: r.confidence, created_at: new Date().toISOString()
+          amount: tx.amount, items: tx.items || [], transcript: r.text || '', confidence: r.confidence, audio_id: audioId, created_at: new Date().toISOString()
         });
         ids.push(res.entry.id);
         app.state = res.state;
@@ -1200,7 +1203,7 @@
         <div class="avatar">${esc(c.display_name.charAt(0))}</div>
         <div class="main"><div class="title">${esc(c.display_name)}${c.overdue ? ` <span class="badge red">${c.due_days} ${t('days')}</span>` : ''}</div>
         <div class="sub">${c.phone ? '📱 ' + c.phone.slice(0, 5) + ' ' + c.phone.slice(5) : '📵 ' + t('no_number')}${c.aliases && c.aliases.length ? ' · ' + esc(c.aliases.join(', ')) : ''}</div></div>
-        <div class="amt ${c.balance > 0 ? 'due' : 'clear'}">${rupees(c.balance)}</div></button>`).join('') || '<div class="row"><div class="sub">—</div></div>';
+        <div class="amt ${c.balance > 0 ? 'due' : 'clear'}">${balText(c.balance)}</div></button>`).join('') || '<div class="row"><div class="sub">—</div></div>';
     };
     draw('');
     $('#search').oninput = (e) => draw(e.target.value.trim());
@@ -1212,13 +1215,13 @@
     return `<div class="khata-totals">
         <div><span>${t('total_credit')}</span><b class="due">${rupees(data.totals.credit)}</b></div>
         <div><span>${t('total_paid')}</span><b class="clear">${rupees(data.totals.paid)}</b></div>
-        <div><span>${t('col_bal')}</span><b>${rupees(data.totals.balance)}</b></div></div>
+        <div><span>${t('col_bal')}</span><b class="${data.totals.balance < 0 ? 'clear' : ''}">${balText(data.totals.balance)}</b></div></div>
       <div class="khata"><div class="khata-head"><div>${t('col_date')}</div><div>${t('col_credit')}</div><div>${t('col_paid')}</div><div>${t('col_bal')}</div></div>
       ${rows.map((e) => `<div class="khata-row">
         <div class="kd">${fmtDate(e.created_at)}</div>
         <div class="due">${e.intent === 'credit' ? rupees(e.amount) : ''}</div>
         <div class="clear">${e.intent === 'payment' ? rupees(e.amount) : ''}</div>
-        <div class="kb">${rupees(e.balance_after)}</div>
+        <div class="kb ${e.balance_after < 0 ? 'clear' : ''}">${balText(e.balance_after)}</div>
         ${e.transcript || e.audio_id ? `<div class="ksaid">${e.audio_id ? `<button class="play" data-act="play" data-audio="${esc(e.audio_id)}">▶</button>` : ''}${e.transcript ? '“' + esc(e.transcript) + '”' : ''}${itemsText(e.items) ? ' · 🛒 ' + esc(itemsText(e.items)) : ''}</div>` : ''}
       </div>`).join('') || '<div class="khata-row"><div class="kd">—</div></div>'}</div>`;
   }
@@ -1234,7 +1237,7 @@
     $('#view').innerHTML = `<button class="back" data-act="back">${t('back')}</button>
       <div class="detail-head"><div class="name">${esc(c.display_name)}</div>
         <div class="sub">${c.aliases && c.aliases.length ? esc(c.aliases.join(', ')) : ''}</div>
-        <div class="balance ${c.balance > 0 ? 'amt due' : 'amt clear'}" style="text-align:left">${rupees(c.balance)}</div>
+        <div class="balance ${c.balance > 0 ? 'amt due' : 'amt clear'}" style="text-align:left">${balText(c.balance)}</div>
         ${c.overdue ? `<span class="badge red">${c.due_days} ${t('days')}</span>` : ''}
         <div class="sub" style="margin-top:6px">${c.phone ? '📱 ' + c.phone.slice(0, 5) + ' ' + c.phone.slice(5) : '📵 ' + t('no_number')}</div>
         <div class="actions">
