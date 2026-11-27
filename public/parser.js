@@ -225,7 +225,11 @@
       if (nv.kind === 'frac') { g.frac = nv.v; continue; }
       if (nv.kind === 'num') {
         let v = nv.v;
-        if (g.frac) { v = g.frac < 0 ? v + g.frac : v + g.frac; g.frac = 0; }
+        if (g.frac) {
+          // "paune 300" = 275 and "sava 2000" = 2250: the fraction is of the hundred/thousand, not of 1
+          const unit = v >= 1000 && v % 1000 === 0 ? 1000 : v >= 100 && v % 100 === 0 ? 100 : 1;
+          v = v + g.frac * unit; g.frac = 0;
+        }
         // two bare numbers in a row ("2 340") are separate groups
         if (g.hasNum && g.current !== 0 && !(g.current >= 20 && v < 10 && g.current % 10 === 0)) {
           flush(k - 1); g = { start: k, total: 0, current: 0, frac: 0, hasNum: false, digits: '' };
@@ -358,6 +362,16 @@
     for (const k in KW) if (KW[k].has(tokRaw)) return true;
     return MONEY.has(tokRaw) || UNITS.has(tokRaw);
   }
+  // the original-script word for a token: "गुड्डू" rather than its transliteration "guddoo"
+  function originalWords(text) {
+    return String(text).split(/[\s,.;:!?()"'“”‘’\-–—\/।]+/).filter(Boolean);
+  }
+  function displayWord(tokRaw, text) {
+    if (!hasDevanagari(text)) return tokRaw;
+    const c = canonical(tokRaw);
+    const hit = originalWords(text).find((w) => hasDevanagari(w) && canonical(w) === c);
+    return hit || tokRaw.replace(/ee$/, 'i').replace(/aa$/, 'a');
+  }
   function titleCase(words) { return words.map((w) => (hasDevanagari(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' '); }
 
   function detectIntent(tokens, hasAmount, phoneDigits) {
@@ -401,16 +415,17 @@
 
     // items: number + unit + name, or number + name ("ek tel", "2 maggi")
     const used = new Set();
+    const isCustomerWord = (w) => canonical(w).length >= 4 && customers.some((c) => nameStrings(c).some((ns) => wordsOf(ns).some((nw) => !HONORIFICS.has(nw) && similarity(w, nw) >= 0.74)));
     for (const g of groups) {
       const next = tokens[g.end + 1];
       if (!next) continue;
       if (UNITS.has(next.raw)) {
         const nameTok = tokens[g.end + 2];
-        const name = nameTok && !isKeyword(nameTok.raw) && !numberValueOf(nameTok) ? nameTok.raw : '';
-        result.items.push({ qty: g.value, unit: next.raw.toLowerCase(), name });
+        const name = nameTok && !isKeyword(nameTok.raw) && !numberValueOf(nameTok) ? displayWord(nameTok.raw, text) : '';
+        result.items.push({ qty: g.value, unit: displayWord(next.raw, text).toLowerCase(), name });
         used.add(g);
-      } else if (!isKeyword(next.raw) && !numberValueOf(next) && !HONORIFICS.has(next.raw) && !PARTICLES.has(next.raw) && !CONFIRM.has(next.raw) && !DENY.has(next.raw)) {
-        result.items.push({ qty: g.value, unit: '', name: next.raw });
+      } else if (!isKeyword(next.raw) && !numberValueOf(next) && !HONORIFICS.has(next.raw) && !PARTICLES.has(next.raw) && !CONFIRM.has(next.raw) && !DENY.has(next.raw) && !isCustomerWord(next.raw)) {
+        result.items.push({ qty: g.value, unit: '', name: displayWord(next.raw, text) });
         used.add(g);
       }
     }
@@ -450,7 +465,7 @@
       if (m.best) result.customer = { id: m.best.customer.id, name: m.best.customer.display_name || m.best.customer.english_name, score: Math.round(m.best.score * 100) / 100 };
       result.candidates = m.candidates.map((s) => ({ id: s.customer.id, name: s.customer.display_name || s.customer.english_name, score: Math.round(s.score * 100) / 100 }));
       if (m.ambiguous) result.flags.ambiguous = true;
-      if (!m.best && !m.ambiguous) { result.newName = titleCase(span); result.flags.newCustomer = true; }
+      if (!m.best && !m.ambiguous) { result.newName = titleCase(span.map((w) => displayWord(w, text))); result.flags.newCustomer = true; }
     }
 
     // confidence: how sure are we that this is exactly what the owner meant

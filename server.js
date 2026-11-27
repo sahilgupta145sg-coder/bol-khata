@@ -256,6 +256,18 @@ async function handleApi(req, res, url) {
   }
 
   let mm = p.match(/^\/api\/customers\/([\w-]+)$/);
+  if (mm && m === 'GET') {
+    // the full khata of one customer: every entry, oldest first, with running balance
+    const c = findCustomer(mm[1]);
+    if (!c) return send(res, 404, { error: 'customer not found' });
+    const list = db.entries.filter((e) => e.customer_id === c.id && e.status !== 'deleted').sort((a, b) => a.created_at.localeCompare(b.created_at));
+    let bal = 0, credit = 0, paid = 0;
+    const rows = list.map((e) => {
+      if (e.intent === 'credit') { bal += e.amount; credit += e.amount; } else { bal -= e.amount; paid += e.amount; }
+      return Object.assign({}, e, { balance_after: Math.round(bal * 100) / 100 });
+    });
+    return send(res, 200, { customer: customerView(c), entries: rows, totals: { credit, paid, balance: Math.round(bal * 100) / 100 } });
+  }
   if (mm && m === 'PATCH') {
     const c = findCustomer(mm[1]);
     if (!c) return send(res, 404, { error: 'customer not found' });

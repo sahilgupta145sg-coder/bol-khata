@@ -13,9 +13,13 @@
   const T = {
     hi: {
       tab_home: 'Bolo', tab_customers: 'Grahak', tab_settings: 'Dukaan',
-      today_credit: 'Aaj udhaar', today_paid: 'Aaj jama', total_due: 'Kul baaki',
+      today_credit: 'Aaj udhaar diya', today_paid: 'Aaj paise mile', total_due: 'Kul baaki',
+      credit_tag: 'Udhaar diya', payment_tag: 'Paise mile', before: 'Pehle baaki', after: 'Ab baaki', advance: 'Advance',
+      you_said: 'Aapne bola', right: '✓ Sahi hai', wrong: '✗ Galat hai', change_amt: '✎ Rakam badlo', undo_btn: '↩ Galti hui? Hatao',
+      examples_title: 'Aise boliye', col_date: 'Tarikh', col_credit: 'Udhaar diya', col_paid: 'Jama mila', col_bal: 'Baaki',
+      total_credit: 'Kul udhaar diya', total_paid: 'Kul jama mila', entries_n: 'entry',
       hint_title: 'Mic dabaiye aur boliye', hint_sub: 'Jaise aap grahak se baat karte hain',
-      hold: 'Dabaiye aur boliye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…',
+      hold: 'Dabaake boliye, phir chhodiye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…',
       type_placeholder: 'Ya yahan likhiye…', send: 'Bhejo',
       credit: 'Udhaar', payment: 'Jama', yes: '✓ Haan', no: '✗ Nahi', edit: '✎ Badlein',
       heard: 'Suna', saving_in: 'sec mein save hoga — "nahi" boliye rokne ke liye',
@@ -50,9 +54,13 @@
     },
     en: {
       tab_home: 'Speak', tab_customers: 'Customers', tab_settings: 'Shop',
-      today_credit: 'Credit today', today_paid: 'Paid today', total_due: 'Total due',
+      today_credit: 'Credit given today', today_paid: 'Received today', total_due: 'Total due',
+      credit_tag: 'Credit given', payment_tag: 'Payment received', before: 'Before', after: 'Now', advance: 'Advance',
+      you_said: 'You said', right: '✓ Correct', wrong: '✗ Wrong', change_amt: '✎ Change amount', undo_btn: '↩ Mistake? Remove',
+      examples_title: 'Try saying', col_date: 'Date', col_credit: 'Credit', col_paid: 'Paid', col_bal: 'Balance',
+      total_credit: 'Total credit', total_paid: 'Total paid', entries_n: 'entries',
       hint_title: 'Hold the mic and speak', hint_sub: 'The way you talk to customers',
-      hold: 'Hold to speak', listening: 'Listening…', thinking: 'Understanding…',
+      hold: 'Hold, speak, release', listening: 'Listening…', thinking: 'Understanding…',
       type_placeholder: 'Or type here…', send: 'Send',
       credit: 'Credit', payment: 'Paid', yes: '✓ Yes', no: '✗ No', edit: '✎ Edit',
       heard: 'Heard', saving_in: 's to auto-save — say "no" to stop',
@@ -535,21 +543,29 @@
     }
   }
 
+  function balanceLine(before, amount, intent) {
+    if (amount == null) return '';
+    const after = intent === 'payment' ? before - amount : before + amount;
+    const fmt = (v) => (v < 0 ? `${t('advance')} ${rupees(-v)}` : rupees(v));
+    return `<div class="balance-line"><div><span>${t('before')}</span><b>${fmt(before)}</b></div><div class="arrow">→</div><div><span>${t('after')}</span><b class="${after > before ? 'up' : 'down'}">${fmt(after)}</b></div></div>`;
+  }
   function entryCardHtml(r, c, alert, auto) {
     const kind = r.intent === 'payment' ? 'payment' : 'credit';
-    return `<div class="card ${kind}">
-      <div class="kicker">${kind === 'payment' ? '⬇ ' + t('payment') : '⬆ ' + t('credit')}</div>
-      <div class="who">${esc(nameOf(c))}${c && c.balance > 0 ? ` <span class="badge orange">${rupees(c.balance)} baaki</span>` : ''}</div>
+    const before = c ? c.balance : 0;
+    return `<div class="card entry ${kind}">
+      <div class="tag ${kind}">${kind === 'payment' ? '📗 ' + t('payment_tag') : '📕 ' + t('credit_tag')}</div>
+      <div class="who">${esc(nameOf(c))}</div>
       <div class="amount">${r.amount == null ? '₹ ?' : rupees(r.amount)}</div>
       ${itemsText(r.items) ? `<div class="items">🛒 ${esc(itemsText(r.items))}</div>` : ''}
+      ${balanceLine(before, r.amount, r.intent)}
       ${alert ? `<div class="alert">⚠️ ${esc(alert)}</div>` : ''}
-      ${r.text ? `<div class="heard">${t('heard')}: “${esc(r.text)}”</div>` : ''}
+      ${r.text ? `<div class="heard">🎙 ${t('you_said')}: “${esc(r.text)}”</div>` : ''}
       ${auto ? `<div class="countdown"><div id="cdbar"></div></div><div class="countdown-label" id="cdlabel"></div>` : ''}
-      <div class="actions">
-        <button class="btn yes" data-act="confirm" ${r.amount == null ? 'disabled' : ''}>${t('yes')}</button>
-        <button class="btn no" data-act="cancel">${t('no')}</button>
-        <button class="btn ghost" data-act="keypad-amount">${t('edit')}</button>
-      </div></div>`;
+      <div class="actions two">
+        <button class="btn yes" data-act="confirm" ${r.amount == null ? 'disabled' : ''}>${t('right')}</button>
+        <button class="btn no" data-act="cancel">${t('wrong')}</button>
+      </div>
+      <button class="btn link" data-act="keypad-amount">${t('change_amt')}</button></div>`;
   }
 
   async function showChooseCard(r) {
@@ -567,7 +583,7 @@
     app.ctx = { type: 'newcust', data: r };
     const q = t('new_customer', { name: r.newName });
     renderStage(`<div class="card warn"><div class="kicker">✨ ${t('new_customer_title')}</div>
-      <div class="who">${esc(r.newName)}</div>${r.amount != null ? `<div class="amount" style="font-size:34px;color:var(--credit)">${rupees(r.amount)} ${r.intent === 'payment' ? t('payment') : t('credit')}</div>` : ''}
+      <div class="who">${esc(r.newName)}</div>${r.amount != null ? `<div class="tag ${r.intent === 'payment' ? 'payment' : 'credit'}" style="margin-top:8px">${r.intent === 'payment' ? '📗 ' + t('payment_tag') : '📕 ' + t('credit_tag')}</div><div class="amount" style="font-size:40px">${rupees(r.amount)}</div>` : ''}
       ${r.text ? `<div class="heard">${t('heard')}: “${esc(r.text)}”</div>` : ''}
       <div class="actions"><button class="btn yes" data-act="confirm">${t('yes')}</button><button class="btn no" data-act="cancel">${t('no')}</button></div></div>`);
     await speak(q); autoListen();
@@ -662,8 +678,10 @@
       const c = res.customer;
       const msg = t('saved_bal', { name: c.display_name, balance: spokenAmount(Math.max(0, c.balance)) });
       if (!opts.silent) {
-        const receiptBtn = c.receipts_on && c.phone ? `<div class="actions"><button class="btn small primary" data-act="receipt" data-id="${c.id}" data-entry="${res.entry.id}">📲 Receipt</button></div>` : '';
-        renderStage(`<div class="card payment"><div class="msg">✅ ${esc(msg)}</div>${receiptBtn}</div>`);
+        const receiptBtn = c.receipts_on && c.phone ? `<button class="btn small primary" data-act="receipt" data-id="${c.id}" data-entry="${res.entry.id}">📲 Receipt</button>` : '';
+        renderStage(`<div class="card saved"><div class="saved-row"><div class="tick">✓</div><div><div class="msg">${esc(t('saved'))} — ${esc(c.display_name)}</div>
+          <div class="sub">${res.entry.intent === 'payment' ? t('payment_tag') : t('credit_tag')} ${rupees(res.entry.amount)} · ${t('after')} <b>${rupees(Math.max(0, c.balance))}</b></div></div></div>
+          <div class="actions two">${receiptBtn}<button class="btn ghost small" data-act="undo-entry" data-entry="${res.entry.id}">${t('undo_btn')}</button></div></div>`);
         speak(msg);
         const v = stageVersion;
         setTimeout(() => { if (!app.ctx && stageVersion === v) renderStage(hintHtml()); }, 6000);
@@ -924,10 +942,10 @@
   function renderStage(html) { stageVersion++; const st = $('#stage'); if (st) st.innerHTML = html; }
   function hintHtml() {
     const ex = uiLang() === 'en'
-      ? ['Rakesh Sharma 340 credit', 'Verma ji paid 500', 'How much does Abdul owe', 'Pinky number 98765 43210']
-      : ['Sharma ji, do kilo cheeni, saadhe teen sau udhaar', 'Verma ji ne paanch sau diye', 'Abdul bhai ka kitna baaki hai', 'Pinky ka number 98765 43210 save karo', 'Guddu 60 udhaar', 'Aaj ka hisaab'];
-    return `<div class="hint"><h2>${t('hint_title')}</h2><div>${t('hint_sub')}</div>
-      <div class="examples">${ex.map((e) => `<button class="example" data-act="example" data-text="${esc(e)}">“${esc(e)}”</button>`).join('')}</div></div>`;
+      ? [['📕', 'Rakesh Sharma 340 credit'], ['📗', 'Verma ji paid 500'], ['❓', 'How much does Abdul owe']]
+      : [['📕', 'Rakesh Sharma, saadhe teen sau udhaar'], ['📗', 'Verma ji ne paanch sau diye'], ['❓', 'Abdul bhai ka kitna baaki hai']];
+    return `<div class="hint"><div class="hint-title">${t('examples_title')}</div>
+      <div class="examples">${ex.map(([i, e]) => `<button class="example" data-act="example" data-text="${esc(e)}"><span>${i}</span>“${esc(e)}”</button>`).join('')}</div></div>`;
   }
   function renderOfflineBar() {
     const el = $('#offlineBar');
@@ -984,12 +1002,13 @@
   function entryRow(e) {
     const c = customerById(e.customer_id);
     const when = new Date(e.created_at);
-    const time = when.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ' ' + when.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-    return `<div class="row">
-      <div class="avatar">${esc((nameOf(c) || '?').charAt(0))}</div>
-      <div class="main"><div class="title">${esc(nameOf(c))}</div><div class="sub">${esc(time)}${e.transcript ? ' · “' + esc(e.transcript) + '”' : ''}</div></div>
+    const time = when.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ', ' + when.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+    const pay = e.intent === 'payment';
+    return `<div class="row" data-act="open-customer" data-id="${esc(e.customer_id)}">
+      <div class="avatar ${pay ? 'pay' : 'cr'}">${pay ? '📗' : '📕'}</div>
+      <div class="main"><div class="title">${esc(nameOf(c))}</div><div class="sub">${pay ? t('payment_tag') : t('credit_tag')} · ${esc(time)}</div></div>
       ${e.audio_id ? `<button class="play" data-act="play" data-audio="${esc(e.audio_id)}" title="${t('play')}">▶</button>` : ''}
-      <div class="amt ${e.intent === 'payment' ? 'clear' : 'due'}">${e.intent === 'payment' ? '−' : '+'}${rupees(e.amount)}</div></div>`;
+      <div class="amt ${pay ? 'clear' : 'due'}">${rupees(e.amount)}</div></div>`;
   }
 
   function renderCustomers() {
@@ -1008,10 +1027,31 @@
     $('#search').oninput = (e) => draw(e.target.value.trim());
   }
 
+  function khataHtml(data) {
+    const rows = data.entries.slice().reverse();
+    const fmtDate = (iso) => { const d = new Date(iso); return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + '<br><small>' + d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) + '</small>'; };
+    return `<div class="khata-totals">
+        <div><span>${t('total_credit')}</span><b class="due">${rupees(data.totals.credit)}</b></div>
+        <div><span>${t('total_paid')}</span><b class="clear">${rupees(data.totals.paid)}</b></div>
+        <div><span>${t('col_bal')}</span><b>${rupees(data.totals.balance)}</b></div></div>
+      <div class="khata"><div class="khata-head"><div>${t('col_date')}</div><div>${t('col_credit')}</div><div>${t('col_paid')}</div><div>${t('col_bal')}</div></div>
+      ${rows.map((e) => `<div class="khata-row">
+        <div class="kd">${fmtDate(e.created_at)}</div>
+        <div class="due">${e.intent === 'credit' ? rupees(e.amount) : ''}</div>
+        <div class="clear">${e.intent === 'payment' ? rupees(e.amount) : ''}</div>
+        <div class="kb">${rupees(e.balance_after)}</div>
+        ${e.transcript || e.audio_id ? `<div class="ksaid">${e.audio_id ? `<button class="play" data-act="play" data-audio="${esc(e.audio_id)}">▶</button>` : ''}${e.transcript ? '“' + esc(e.transcript) + '”' : ''}${itemsText(e.items) ? ' · 🛒 ' + esc(itemsText(e.items)) : ''}</div>` : ''}
+      </div>`).join('') || '<div class="khata-row"><div class="kd">—</div></div>'}</div>`;
+  }
+  async function loadKhata(cid) {
+    try { const data = await api('/api/customers/' + cid); const el = $('#khata'); if (el && app.detailId === cid) el.innerHTML = khataHtml(data); }
+    catch (e) { /* offline: list below stays */ }
+  }
   function renderDetail(cid) {
     const c = customerById(cid);
     if (!c) { app.detailId = null; return renderCustomers(); }
     const entries = app.state.entries.filter((e) => e.customer_id === c.id);
+    setTimeout(() => loadKhata(cid), 0);
     $('#view').innerHTML = `<button class="back" data-act="back">${t('back')}</button>
       <div class="detail-head"><div class="name">${esc(c.display_name)}</div>
         <div class="sub">${c.aliases && c.aliases.length ? esc(c.aliases.join(', ')) : ''}</div>
@@ -1024,7 +1064,7 @@
         </div>
         <label class="note" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="receipts" ${c.receipts_on ? 'checked' : ''}> ${t('receipts')}</label>
       </div>
-      <h3 class="section">${t('history')}</h3><div class="list">${entries.map(entryRow).join('') || '<div class="row"><div class="sub">—</div></div>'}</div>`;
+      <h3 class="section">${t('history')}</h3><div id="khata"><div class="list">${entries.map(entryRow).join('') || '<div class="row"><div class="sub">—</div></div>'}</div></div>`;
     $('#receipts').onchange = async (e) => { const res = await post('/api/customers/' + c.id, { receipts_on: e.target.checked }, 'PATCH'); app.state = res.state; };
   }
 
@@ -1167,6 +1207,11 @@
         if (app.tab !== 'home') { app.tab = 'home'; app.detailId = null; $('#view').innerHTML = ''; render(); }
         return sendReminder(c);
       case 'receipt': return sendReceipt(c, b.dataset.entry);
+      case 'undo-entry': {
+        const res = await api('/api/entries/' + b.dataset.entry, { method: 'DELETE' });
+        app.state = res.state; render();
+        return showInfo(t('undone'));
+      }
       case 'welcome': return sendWelcome(customerById(b.dataset.id));
       case 'open-customer': app.tab = 'customers'; app.detailId = b.dataset.id; $('#view').innerHTML = ''; return render();
       case 'back': app.detailId = null; return render();

@@ -136,3 +136,28 @@ test('noise / empty input is safe', () => {
   assert.notStrictEqual(r.intent, 'credit');
   assert.strictEqual(parse('Rakesh Sharma udhaar').flags.missingAmount, true);
 });
+
+test('real Sarvam transcripts (Devanagari + digits)', () => {
+  const cs = require('../seed.js').seedDemo().customers;
+  const pp = (x) => P.parse(x, { customers: cs });
+  const cases = [
+    ['राकेश शर्मा, 2 किलो चीनी, 350 उधार।', 'credit', 350, 'c_rakesh'],
+    ['वर्मा जी ने ₹500 दिए।', 'payment', 500, 'c_verma'],
+    ['अब्दुल भाई ने 200 जमा किए।', 'payment', 200, 'c_abdul'],
+    ['पिंकी को 80 रुपये उधार लिख दो।', 'credit', 80, 'c_pinky'],
+    ['सुनीता जी ने ₹1000 दिए।', 'payment', 1000, 'c_sunita'],
+    ['जोशी काका पौने 300 उधार।', 'credit', 275, 'c_joshi'],
+    ['राकेश शर्मा ने 300 रुपये दिए।', 'payment', 300, 'c_rakesh'],
+    ['साढ़े 300 पिंकी उधार', 'credit', 350, 'c_pinky'],
+    ['सवा 2000 वर्मा जी उधार', 'credit', 2250, 'c_verma']
+  ];
+  for (const [text, intent, amount, cid] of cases) {
+    const r = pp(text);
+    assert.strictEqual(r.intent, intent, text);
+    assert.strictEqual(r.amount, amount, text);
+    assert.strictEqual(r.customer && r.customer.id, cid, text);
+  }
+  const r = pp('राकेश शर्मा, 2 किलो चीनी, 350 उधार।');
+  assert.strictEqual(r.items[0].name, 'चीनी');
+  assert.strictEqual(pp('गुड्डू को ₹60 उधार।').newName, 'गुड्डू');
+});
