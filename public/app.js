@@ -300,9 +300,14 @@
     });
 
     if (app.config.stt !== 'browser') {
+      const vad = watchVoice(opts);
       return {
+        ended: vad.ended,
+        heard: () => vad.lastVoice,
         async stop() {
+          vad.finish();             // also releases anyone waiting on `ended`
           const blob = await stopRecorder();
+          if (opts.auto && !vad.spoke) return { transcript: '', blob };       // nobody spoke: nothing to send
           if (!blob || blob.size < 1200) return { transcript: '', blob };
           const wav = await toWav16k(blob);
           const res = await fetch('/api/stt?lang=' + app.state.shop.language, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav });
@@ -359,6 +364,40 @@
     return result;
   }
 
+  // Voice activity on the mic stream: resolves `ended` after the speaker pauses, or when nobody speaks at all
+  function watchVoice(opts) {
+    const out = { spoke: false, lastVoice: 0, ended: null, close: () => {} };
+    let done, finished = false;
+    out.ended = new Promise((r) => { done = r; });
+    const finish = () => { if (!finished) { finished = true; out.close(); done(); } };
+    out.finish = finish;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ac = new AC();
+      const src = ac.createMediaStreamSource(micStream);
+      const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
+      const buf = new Float32Array(an.fftSize);
+      const t0 = Date.now();
+      let floor = null;
+      const pause = opts.pauseMs || (app.ctx && app.ctx.type === 'phone' ? 1600 : 1100);   // numbers are said with gaps
+      const iv = setInterval(() => {
+        an.getFloatTimeDomainData(buf);
+        let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length), now = Date.now();
+        // room noise = the quietest moment so far (the customer may already be talking when the mic opens)
+        floor = floor == null ? rms : Math.min(floor, rms);
+        const loud = rms > Math.max(0.02, Math.min(floor, 0.05) * 2.5);
+        if (loud) { out.spoke = true; out.lastVoice = now; }
+        if (!opts.auto) return;                                       // push-to-talk: the release ends it
+        if (out.spoke && now - out.lastVoice > pause) finish();          // finished speaking
+        else if (!out.spoke && now - t0 > (opts.waitMs || 5000)) finish(); // nobody spoke
+        else if (now - t0 > (opts.maxMs || 15000)) finish();
+      }, 60);
+      out.close = () => { clearInterval(iv); try { src.disconnect(); ac.close(); } catch (e) {} };
+    } catch (e) { out.spoke = true; setTimeout(finish, opts.maxMs || 6000); }
+    return out;
+  }
+
   // Wispr's API wants 16 kHz WAV; this also suits Sarvam.
   async function toWav16k(blob) {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -386,18 +425,23 @@
     return a.filter((w) => b.has(w)).length / a.length > 0.6;
   }
   async function autoListen() {
-    if (!SR || app.config.stt !== 'browser' || app.listening || !app.ctx) return;
+    if (!canListen() || !app.ctx) return;
     const ctxAtStart = app.ctx;
+    // a new question replaces an automatic listen that is still open for the old one
+    if (autoSession) { cancelAutoListen(); for (let i = 0; i < 20 && app.listening; i++) await new Promise((r) => setTimeout(r, 100)); }
+    if (app.listening) return;
     // wait until the voice has really finished, plus a short gap
     for (let i = 0; i < 60 && (Date.now() < speakingUntil || (window.speechSynthesis && speechSynthesis.speaking)); i++) await new Promise((r) => setTimeout(r, 150));
     await new Promise((r) => setTimeout(r, 250));
     if (app.listening || app.ctx !== ctxAtStart) return;
     try {
       setMicState('listening');
-      autoSession = await startListening((p) => setLive(p), { auto: true });
-      const timer = setTimeout(() => autoSession && autoSession.stop(), 6000);
+      const phone = app.ctx && app.ctx.type === 'phone';
+      autoSession = await startListening((p) => setLive(p), { auto: true, waitMs: phone ? 7000 : 5000, maxMs: phone ? 15000 : 8000 });
+      const timer = setTimeout(() => autoSession && autoSession.stop(), phone ? 16000 : 9000);
       await autoSession.ended;
       clearTimeout(timer);
+      if (!autoSession) { setMicState('idle'); return; }          // cancelled meanwhile
       const { transcript, candidates, blob } = await autoSession.stop();
       autoSession = null;
       setMicState('idle');
@@ -1309,6 +1353,8 @@
   function renderEngineChip() {
     const chip = $('#engineChip');
     if (!chip) return;
+    chip.remove();          // the engine is shown in Dukaan settings, not in the header
+    return;
     const name = app.config.stt === 'wispr' ? 'Wispr Flow' : app.config.stt === 'sarvam' ? 'Sarvam AI' : 'Browser';
     chip.textContent = '🎙 ' + name + (app.config.llm ? ' + AI' : '');
   }
