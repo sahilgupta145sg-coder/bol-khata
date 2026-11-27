@@ -54,7 +54,11 @@ const S = [
   ['खुशी गुप्ता ने 500 का सामान खरीदा और पूरे 500 दिए।', {}],
   ['खुशी गुप्ता ने 500 का सामान खरीदा और 700 दिए।', { 'खुशी गुप्ता': -200 }],
   ['राकेश शर्मा ने 500 का सामान लिया, 200 नकद दिए।', { 'Rakesh Sharma': 300 }],
-  ['पिंकी ने 400 का सामान खरीदा।', { 'Pinky': 400 }]
+  ['पिंकी ने 400 का सामान खरीदा।', { 'Pinky': 400 }],
+  ['वरमा जी ने यूपीआई से 500 भेजे।', { 'Verma ji': -500 }],
+  ['शरमा जी 100 उधार', null],
+  ['राकेश सरमा 100 उधार', { 'Rakesh Sharma': 100 }],
+  ['अबदुल भाई 50 उधार', { 'Abdul Bhai': 50 }]
 ];
 
 test('30 natural sentences: exact khata effect, no fake names', () => {
@@ -64,6 +68,7 @@ test('30 natural sentences: exact khata effect, no fake names', () => {
     // a full settlement needs the balance: fill it like the app does
     if (r.flags && r.flags.fullPayment && r.customer) r.amount = customers.find((c) => c.id === r.customer.id) ? { c_sunita: 530, c_pinky: 95 }[r.customer.id] : null;
     const got = ledgerEffect(r);
+    if (expected === null) { if (!r.flags.ambiguous) failures.push(text + '  -> should ask which Sharma'); continue; }
     try { assert.deepStrictEqual(got, expected); }
     catch (e) { failures.push(`${text}\n   expected ${JSON.stringify(expected)}  got ${JSON.stringify(got)}  [${r.intent}]`); }
   }

@@ -90,10 +90,14 @@
     }
     return prev[b.length];
   }
+  // consonants only: "वरमा" (varama) and "Verma" are both v-r-m
+  function consonants(word) { const c = canonical(word); return c.length <= 1 ? c : c[0] + c.slice(1).replace(/[aeiouy]/g, '').replace(/h/g, ''); }
   function similarity(a, b) {
     const sa = skeleton(a), sb = skeleton(b);
     if (!sa || !sb) return 0;
     if (sa === sb) return 1;
+    const ka = consonants(a), kb = consonants(b);
+    if (ka.length >= 3 && ka === kb) return 0.9;
     const ca = canonical(a), cb = canonical(b);
     const s1 = 1 - lev(sa, sb) / Math.max(sa.length, sb.length);
     const s2 = 1 - lev(ca, cb) / Math.max(ca.length, cb.length);
