@@ -523,9 +523,13 @@
     const money = ['credit', 'payment', 'multi', 'unknown'].includes(r.intent) || r.confidence < 0.85;
     if (app.config.llm && money && r.intent !== 'add_phone' && !r.isConfirm && !r.isDeny) {
       setLive(text + '  · ' + t('thinking'));
-      // two independent reads at the same time: an AI that disagrees with the rules must agree with itself
-      const [a1, a2] = await Promise.all([askAi(text), askAi(text)]);
-      if (a1 || a2) r = reconcileAi(r, [a1, a2].filter(Boolean), text);
+      // one read; only when it disagrees with the rules is a second read asked, and the two must agree
+      const a1 = await askAi(text);
+      if (a1) {
+        const first = reconcileAi(Object.assign({}, r), [a1], text);
+        if (first.aiNote === 'agree' || first.aiNote == null) r = first;
+        else { const a2 = await askAi(text); r = reconcileAi(r, [a1, a2].filter(Boolean), text); }
+      }
     }
     r.blob = blob;
     r.audioPromise = blob && blob.size > 1500 ? uploadAudio(blob) : null;
