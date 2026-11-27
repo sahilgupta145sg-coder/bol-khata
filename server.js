@@ -321,7 +321,7 @@ async function handleApi(req, res, url) {
     if (!isFinite(amount) || amount <= 0 || amount > 10000000) return send(res, 400, { error: 'bad amount' });
     const e = {
       id: id('e'), client_id: b.client_id || null, customer_id: c.id, intent: b.intent, amount: Math.round(amount * 100) / 100,
-      items: Array.isArray(b.items) ? b.items.slice(0, 20) : [], transcript: String(b.transcript || '').slice(0, 500),
+      items: Array.isArray(b.items) ? b.items.slice(0, 20) : [], transcript: String(b.transcript || '').slice(0, 500), note: String(b.note || '').slice(0, 200),
       audio_id: b.audio_id || null, confidence: Number(b.confidence) || null, status: b.status === 'needs_check' ? 'needs_check' : 'saved',
       created_at: b.created_at && !isNaN(Date.parse(b.created_at)) ? new Date(b.created_at).toISOString() : new Date().toISOString()
     };

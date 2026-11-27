@@ -163,7 +163,7 @@
   const MONEY = makeSet(['rupaye', 'rupay', 'rupiya', 'rupees', 'rupee', 'rs', 'rupe', 'rupaiya'], true);
   const KW = {
     credit: makeSet(['udhaar', 'udhar', 'udhari', 'credit', 'khate', 'khata', 'likho', 'likh', 'likhna', 'likhiye', 'liya', 'liye', 'lekar', 'legaye', 'baki', 'baaki', 'loan', 'borrowed', 'owes', 'owe', 'took', 'due'], true),
-    payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid', 'chukta', 'clear', 'cleared'], true),
+    payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid', 'chukta', 'clear', 'cleared', 'bheje', 'bheja', 'bhejaa', 'bhejo', 'transfer', 'transferred', 'sent', 'mila', 'aaya', 'aaye', 'aya'], true),
     query: makeSet(['kitna', 'kitne', 'kitni', 'kiska', 'kiske', 'kiski', 'kaun', 'balance', 'bakaya', 'bacha', 'batao', 'bataiye']),
     reminder: makeSet(['yaad', 'yad', 'remind', 'reminder', 'tagada', 'takaja'], true),
     undo: makeSet(['hatao', 'hata', 'hatado', 'mitao', 'mita', 'delete', 'galti', 'pichla', 'pichli', 'pichhla'], true),
@@ -177,7 +177,17 @@
   const CONFIRM = makeSet(['haan', 'han', 'ha', 'haa', 'hn', 'theek', 'thik', 'sahi', 'ok', 'okay', 'yes', 'bilkul', 'correct', 'right', 'save', 'done', 'hanji', 'ji']);
   const DENY = makeSet(['nahi', 'nahin', 'nai', 'na', 'no', 'galat', 'cancel', 'mat', 'ruko', 'wrong', 'nope']);
   const HONORIFICS = makeSet(['ji', 'jee', 'bhai', 'bhaiya', 'bhaiyya', 'sahab', 'saab', 'sahib', 'uncle', 'aunty', 'anti', 'didi', 'madam', 'mam', 'sir', 'bhabhi', 'chacha', 'chachi', 'dada', 'dadi', 'beta', 'babu', 'shri', 'shrimati', 'mr', 'mrs']);
-  const PARTICLES = makeSet(['ne', 'ka', 'ki', 'ke', 'ko', 'se', 'me', 'mein', 'mai', 'par', 'pe', 'aur', 'and', 'hai', 'he', 'tha', 'the', 'is', 'ye', 'yeh', 'vo', 'woh', 'unka', 'unke', 'unki', 'please', 'plz', 'gaye', 'gaya', 'gayi', 'diya', 'kar', 'karo', 'kardo', 'kijiye', 'to', 'toh', 'bhi', 'abhi', 'kal', 'subah', 'sham', 'aaj', 'aj', 'today', 'wala', 'vala', 'wali', 'wale', 'vale', 'ek']);
+  const PARTICLES = makeSet(['ne', 'ka', 'ki', 'ke', 'ko', 'se', 'me', 'mein', 'mai', 'par', 'pe', 'aur', 'and', 'hai', 'he', 'tha', 'the', 'is', 'ye', 'yeh', 'vo', 'woh', 'unka', 'unke', 'unki', 'please', 'plz', 'gaye', 'gaya', 'gayi', 'diya', 'kar', 'karo', 'kardo', 'kijiye', 'to', 'toh', 'bhi', 'abhi', 'kal', 'subah', 'sham', 'aaj', 'aj', 'today', 'wala', 'vala', 'wali', 'wale', 'vale', 'ek',
+    // pronouns, helper verbs and linking words: never part of a name
+    'jiske', 'jiska', 'jiski', 'jisne', 'jisme', 'usne', 'unhone', 'isne', 'inhone', 'uske', 'uski', 'uska', 'iske', 'iski', 'inke', 'unko', 'usko',
+    'maine', 'mene', 'humne', 'hamne', 'mujhe', 'phir', 'fir', 'baad', 'pehle', 'tab', 'jab', 'lekin', 'par', 'magar', 'or', 'aur', 'saath', 'sath',
+    'hue', 'hua', 'huye', 'hui', 'huyi', 'hoga', 'hogi', 'honge', 'rahe', 'raha', 'rahi', 'reh', 'rah', 'bache', 'bacha', 'bachi', 'gai', 'gae',
+    'kiye', 'kiya', 'ki', 'kar', 'karke', 'diye', 'liye', 'wapas', 'abhi', 'turant', 'nakad', 'cash', 'online', 'upi', 'paytm', 'gpay', 'phonepe',
+    'kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'liya', 'li', 'le', 'lekar', 'mangaya', 'mangwaya', 'becha', 'diya']);
+  // words that mark a purchase: "500 ka saman kharida", "cheeni khareedi"
+  const PURCHASE = makeSet(['kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'bought', 'purchase', 'purchased', 'saman', 'samaan', 'sauda']);
+  // "300 udhaar hue / ho gaye / baaki rahe": the rest of a purchase became credit
+  const BECAME = makeSet(['hue', 'hua', 'huye', 'hui', 'huyi', 'hoga', 'rahe', 'raha', 'rahi', 'bache', 'bacha', 'bachi', 'reh', 'gaye', 'gaya']);
   // verbs after which "do" means "give/do it", not the number 2
   const DO_VERBS = makeSet(['likh', 'kar', 'hata', 'de', 'bata', 'jod', 'bhej', 'mita', 'dal', 'daal', 'rakh', 'save', 'chadha', 'jama']);
   // everyday kirana goods: never part of a customer's name
@@ -389,12 +399,19 @@
     if (has(KW.undo) && (has(KW.undo) && (raws.includes('hatao') || raws.includes('mitao') || raws.includes('delete') || tokens.some((t) => /^(hata|mita)/.test(t.c))))) return 'undo';
     if (has(KW.phone) && phoneDigits.length >= 6) return 'add_phone';
     if (has(KW.reminder)) return 'reminder';
-    if (has(KW.summary) && !hasAmount) return 'summary';
+    if (has(KW.summary) && !hasAmount && !has(KW.payment) && !has(KW.credit)) return 'summary';
     if (has(KW.query) && !hasAmount) {
       if (has(KW.top)) return 'top_dues';
       if (has(KW.today)) return 'today_total';
       return 'balance_query';
     }
+    const strongCredit = tokens.some((t) => ['udhar', 'udhari', 'credit', 'khata', 'khate', 'likho', 'likh', 'legaye'].includes(canonical(t.raw)));
+    const giveVerb = tokens.some((t) => ['diya', 'diye', 'die', 'dia', 'de'].includes(t.c));
+    const otherPay = tokens.some((t) => KW.payment.has(t.raw) && !['diya', 'diye', 'die', 'dia'].includes(t.c));
+    const hasNe = tokens.some((t) => t.c === 'ne');
+    const hasKo = tokens.some((t) => t.c === 'ko');
+    if (strongCredit && !otherPay) return 'credit';                       // "300 udhaar diye"
+    if (giveVerb && hasKo && !hasNe && !otherPay) return 'credit';         // "Khushi ko 300 ka saman diya"
     if (has(KW.payment)) return 'payment';
     if (hasAmount || has(KW.credit)) return 'credit';
     if (has(KW.phone)) return 'add_phone';
@@ -479,7 +496,8 @@
     const span = [];
     for (let k = 0; k < tokens.length; k++) {
       const t = tokens[k];
-      const stop = numberIdx.has(k) || isKeyword(t.raw) || PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || CONFIRM.has(t.raw) || DENY.has(t.raw) || REPEAT.has(t.c) || GOODS.has(t.raw) || KW.total.has(t.raw) || KW.full.has(t.raw);
+      if (!span.length && (KW.credit.has(t.raw) || KW.payment.has(t.raw))) break;   // nothing after "udhaar"/"diye" is a name
+      const stop = numberIdx.has(k) || isKeyword(t.raw) || PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || CONFIRM.has(t.raw) || DENY.has(t.raw) || REPEAT.has(t.c) || GOODS.has(t.raw) || KW.total.has(t.raw) || KW.full.has(t.raw) || PURCHASE.has(t.raw) || UNITS.has(t.raw);
       if (stop) { if (span.length) break; continue; }
       span.push(t.raw);
       if (span.length >= 3) break;
@@ -525,7 +543,9 @@
   //     "Vansh Rastogi ne 300 diye, 500 udhaar" -> payment 300 + credit 500
   //     "Pinky 50 udhaar, Abdul ne 100 diye"     -> two customers
   // ---------------------------------------------------------------------------
-  function isTxKeyword(tok) { return KW.credit.has(tok.raw) || KW.payment.has(tok.raw); }
+  function isTxKeyword(tok) { return KW.credit.has(tok.raw) || KW.payment.has(tok.raw) || PURCHASE_VERB.has(tok.raw); }
+  const PURCHASE_VERB = makeSet(['kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'bought', 'purchased']);
+  const STRONG_CREDIT = ['udhar', 'udhari', 'credit', 'khata', 'khate', 'likho', 'likh'];
   function splitClauses(tokens) {
     const clauses = [];
     let cur = [];
@@ -554,11 +574,55 @@
     const whole = parseOne(text, opts);
     const kwCount = tokens.filter(isTxKeyword).length;
     if (kwCount < 2 || !['credit', 'payment'].includes(whole.intent)) return whole;
-    const clauses = splitClauses(tokens).map((c) => c.map((t) => t.raw).join(' '));
+    const clauseToks = splitClauses(tokens);
+    const clauses = clauseToks.map((c) => c.map((t) => t.raw).join(' '));
     if (clauses.length < 2) return whole;
-    const parts = clauses.map((c) => parseOne(c, Object.assign({}, opts, { sourceText: text })));
-    const tx = parts.filter((p) => ['credit', 'payment'].includes(p.intent) && (p.amount != null || p.flags.fullPayment));
-    if (tx.length < 2) return whole;
+    const parts = clauses.map((c, i) => {
+      const r = parseOne(c, Object.assign({}, opts, { sourceText: text }));
+      const ct = clauseToks[i];
+      // "500 ka saman kharida": the price of today's goods, not a payment and not yet credit
+      r.isPurchase = ct.some((t) => PURCHASE.has(t.raw) || PURCHASE_VERB.has(t.raw) || t.c === 'legaye' || ['liya', 'liye', 'li'].includes(t.c)) && !ct.some((t) => STRONG_CREDIT.includes(canonical(t.raw)) || (KW.payment.has(t.raw)));
+      r.restIsCredit = r.intent === 'credit' && r.amount == null && ct.some((t) => t.c === 'baki');   // "baaki udhaar"
+      if (r.isPurchase && r.amount != null) r.intent = 'credit';
+      return r;
+    });
+    // a clause that names nobody belongs to the customer named before it ("Khushi ne cheeni kharidi | 200 diye | 300 udhaar")
+    let lastNamed = null;
+    for (const p of parts) {
+      if (p.customer || p.newName || p.flags.ambiguous) lastNamed = p;
+      else if (lastNamed) { p.customer = lastNamed.customer; p.newName = lastNamed.newName; p.candidates = lastNamed.candidates; p.flags = Object.assign({}, p.flags, { newCustomer: lastNamed.flags.newCustomer, ambiguous: lastNamed.flags.ambiguous, missingCustomer: false }); }
+    }
+    const purchase = parts.find((p) => p.isPurchase && p.amount != null);
+    let tx = parts.filter((p) => ['credit', 'payment'].includes(p.intent) && (p.amount != null || p.flags.fullPayment) && p !== purchase);
+    if (purchase) {
+      // name lives in the purchase clause: hand it on
+      const named = purchase.customer || purchase.newName;
+      for (const p of tx) if (!(p.customer || p.newName || p.flags.ambiguous) && named) { p.customer = purchase.customer; p.newName = purchase.newName; p.candidates = purchase.candidates; p.flags = Object.assign({}, p.flags, { newCustomer: purchase.flags.newCustomer, ambiguous: purchase.flags.ambiguous }); }
+      const T = purchase.amount;
+      const P = tx.filter((p) => p.intent === 'payment').reduce((a, p) => a + p.amount, 0);
+      const stated = tx.filter((p) => p.intent === 'credit');
+      const base = { customer: purchase.customer, newName: purchase.newName, candidates: purchase.candidates, flags: purchase.flags, items: purchase.items, confidence: purchase.confidence };
+      if (P > 0) {
+        if (!stated.length) {
+          // "500 ka saman, 200 diye" -> 300 udhaar; paid more than the goods -> the extra pays old dues
+          if (T - P > 0) tx.push(Object.assign({}, base, { intent: 'credit', amount: Math.round((T - P) * 100) / 100, flags: Object.assign({}, base.flags, { implied: true }) }));
+          else if (P - T > 0) { const pay = tx.find((p) => p.intent === 'payment'); pay.amount = Math.round((P - T) * 100) / 100; pay.flags = Object.assign({}, pay.flags, { extraOverPurchase: T }); }
+        }
+        for (const p of tx) if (p.intent === 'payment' && !(p.flags && p.flags.extraOverPurchase)) { p.cashForPurchase = true; p.flags = Object.assign({}, p.flags, { cashForPurchase: true }); }
+        if (stated.length && Math.abs(T - P - stated.reduce((a, p) => a + p.amount, 0)) > 0.5) whole.flags.mismatch = { total: T, paid: P, credit: stated.reduce((a, p) => a + p.amount, 0) };
+        if (!tx.some((p) => !p.cashForPurchase)) tx.push(Object.assign({}, base, { intent: 'credit', amount: 0, flags: Object.assign({}, base.flags, { fullyPaidCash: true }) }));
+      } else if (!stated.length) {
+        tx.push(Object.assign({}, base, { intent: 'credit', amount: T }));
+      }
+      if (!tx.some((p) => p.items && p.items.length) && purchase.items.length) { const c = tx.find((p) => p.intent === 'credit'); if (c) c.items = purchase.items; }
+      whole.purchaseTotalStated = T;
+    }
+    // goods named anywhere in the sentence belong on the udhaar line
+    const allItems = parts.reduce((a, p) => a.concat(p.items || []), []);
+    const cr = tx.find((p) => p.intent === 'credit' && !(p.items && p.items.length));
+    if (cr && allItems.length) cr.items = allItems;
+    if (tx.length < 2 && !purchase) return whole;
+    if (!tx.length) return whole;
     // a clause that names nobody belongs to the previous clause's customer
     let last = null;
     for (const p of tx) {
@@ -568,9 +632,20 @@
     }
     const first = tx[0];
     const sameCustomer = tx.every((p) => (p.customer && first.customer && p.customer.id === first.customer.id) || (p.newName && p.newName === first.newName));
+    // One purchase paid partly in cash: "cheeni khareedi, 200 diye aur 300 udhaar hue".
+    // The cash was for today's goods, so it does not reduce old dues: only the udhaar enters the khata.
+    const pays = tx.filter((p) => p.intent === 'payment'), credits = tx.filter((p) => p.intent === 'credit');
+    const becameIdx = tokens.findIndex((tk, i) => (KW.credit.has(tk.raw) || tk.c === 'baki') && tokens.slice(i + 1, i + 3).some((n) => BECAME.has(n.raw)));
+    const purchaseWord = tokens.some((tk) => PURCHASE.has(tk.raw));
+    if (!purchase && sameCustomer && pays.length === 1 && credits.length === 1 && (purchaseWord || becameIdx >= 0)) {
+      pays[0].cashForPurchase = true;
+      pays[0].flags = Object.assign({}, pays[0].flags, { cashForPurchase: true });
+    }
     return Object.assign({}, whole, {
       intent: 'multi',
-      transactions: tx.map((p) => ({ intent: p.intent, amount: p.amount, items: p.items, breakdown: p.breakdown, customer: p.customer, newName: p.newName, candidates: p.candidates, flags: p.flags })),
+      transactions: tx.map((p) => ({ intent: p.intent, amount: p.amount, items: p.items, breakdown: p.breakdown, customer: p.customer, newName: p.newName, candidates: p.candidates, flags: p.flags, cashForPurchase: !!p.cashForPurchase })),
+      purchaseTotal: whole.purchaseTotalStated || (tx.some((p) => p.cashForPurchase) ? tx.reduce((a, p) => a + (p.amount || 0), 0) : null),
+      mismatch: whole.flags.mismatch || null,
       sameCustomer,
       customer: sameCustomer ? first.customer : null,
       newName: sameCustomer ? first.newName : null,

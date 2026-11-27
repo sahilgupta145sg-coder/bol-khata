@@ -23,6 +23,10 @@
       edit_name: '✎ Naam badlo', name_prompt: 'Grahak ka poora naam', new_tag: 'Naya grahak', add_phone_btn: '📱 Number jodein',
       multi_mile: '{amount} mile', multi_udhaar: '{amount} udhaar', multi_now: 'Ab baaki {balance}', no_due: '{name} ka koi baaki nahi hai.',
       which_row: 'Rakam badalne ke liye us line ka ✎ dabaiye.', full_pay: 'Poora hisaab',
+      cash_tag: 'Cash mila (is saman ka)', cash_note: 'Khaate mein nahi judta', purchase_line: 'Saman {total} = {cash} cash + {credit} udhaar',
+      multi_cash: '{amount} cash mile', multi_saman: 'Saman {amount}',
+      all_cash: 'Poora paisa cash mila — udhaar nahi', implied: 'baaki ka udhaar', old_due: 'purane baaki mein',
+      mismatch: 'Hisaab mel nahi kha raha: saman {total}, cash {paid}, udhaar {credit}. Rakam check kijiye.',
       hint_title: 'Mic dabaiye aur boliye', hint_sub: 'Jaise aap grahak se baat karte hain',
       hold: 'Dabaake boliye, phir chhodiye', listening: 'Sun raha hoon…', thinking: 'Samajh raha hoon…',
       type_placeholder: 'Ya yahan likhiye…', send: 'Bhejo',
@@ -67,6 +71,10 @@
       edit_name: '✎ Edit name', name_prompt: 'Customer full name', new_tag: 'New customer', add_phone_btn: '📱 Add number',
       multi_mile: '{amount} received', multi_udhaar: '{amount} credit', multi_now: 'Now owes {balance}', no_due: '{name} owes nothing.',
       which_row: 'To change an amount, tap ✎ on that line.', full_pay: 'Full settlement',
+      cash_tag: 'Cash paid (for these goods)', cash_note: 'Not added to the khata', purchase_line: 'Goods {total} = {cash} cash + {credit} credit',
+      multi_cash: '{amount} paid in cash', multi_saman: 'Goods {amount}',
+      all_cash: 'Paid fully in cash — no credit', implied: 'the rest, on credit', old_due: 'towards old dues',
+      mismatch: 'The numbers do not add up: goods {total}, cash {paid}, credit {credit}. Please check.',
       hint_title: 'Hold the mic and speak', hint_sub: 'The way you talk to customers',
       hold: 'Hold, speak, release', listening: 'Listening…', thinking: 'Understanding…',
       type_placeholder: 'Or type here…', send: 'Send',
@@ -645,34 +653,51 @@
       }
       g.rows.push(Object.assign({ i }, tx));
     });
-    for (const g of groups) g.after = g.rows.reduce((b, tx) => b + (tx.intent === 'payment' ? -(tx.amount || 0) : (tx.amount || 0)), g.before);
+    for (const g of groups) g.after = g.rows.reduce((b, tx) => b + (tx.cashForPurchase ? 0 : tx.intent === 'payment' ? -(tx.amount || 0) : (tx.amount || 0)), g.before);
     return groups;
   }
   function txRowHtml(tx) {
+    if (tx.cashForPurchase) {
+      return `<div class="tx-row cash"><div class="tag cash">💵 ${t('cash_tag')}</div>
+        <div class="tx-amt">${rupees(tx.amount || 0)}</div>
+        <button class="tx-edit" data-act="edit-tx" data-i="${tx.i}" aria-label="${t('change_amt')}">✎</button>
+        <div class="tx-items">${t('cash_note')}</div></div>`;
+    }
+    if (tx.flags && tx.flags.fullyPaidCash) return `<div class="tx-row cash"><div class="tag payment">✅ ${t('all_cash')}</div></div>`;
     const pay = tx.intent === 'payment';
     const extra = tx.breakdown && tx.breakdown.length > 1 ? tx.breakdown.join(' + ') + ' = ' : '';
+    const sub = tx.flags && tx.flags.implied ? t('implied') : tx.flags && tx.flags.extraOverPurchase ? t('old_due') : '';
     return `<div class="tx-row ${pay ? 'payment' : 'credit'}">
       <div class="tag ${pay ? 'payment' : 'credit'}">${pay ? '📗 ' + t('payment_tag') : '📕 ' + t('credit_tag')}${tx.flags && tx.flags.fullPayment ? ' · ' + t('full_pay') : ''}</div>
       <div class="tx-amt">${extra ? `<small>${esc(extra)}</small>` : ''}${tx.amount == null ? '₹ ?' : rupees(tx.amount)}</div>
       <button class="tx-edit" data-act="edit-tx" data-i="${tx.i}" aria-label="${t('change_amt')}">✎</button>
+      ${sub ? `<div class="tx-items">${esc(sub)}</div>` : ''}
       ${itemsText(tx.items) ? `<div class="tx-items">🛒 ${esc(itemsText(tx.items))}</div>` : ''}
     </div>`;
   }
+  function purchaseLine(g, r) {
+    const cash = g.rows.find((x) => x.cashForPurchase), cr = g.rows.find((x) => x.intent === 'credit');
+    if (!cash || !cr) return '';
+    const total = (r && r.purchaseTotal) || (cash.amount || 0) + (cr.amount || 0);
+    const items = g.rows.map((x) => itemsText(x.items)).filter(Boolean).join(', ');
+    return `<div class="purchase">🛒 ${items ? esc(items) + ' · ' : ''}${t('purchase_line', { total: rupees(total), cash: rupees(cash.amount || 0), credit: rupees(cr.amount || 0) })}</div>`;
+  }
   function multiReadback(r) {
-    const parts = multiGroups(r).map((g) => g.name + ': ' + g.rows.map((tx) => t(tx.intent === 'payment' ? 'multi_mile' : 'multi_udhaar', { amount: spokenAmount(tx.amount || 0) })).join(', ') + '. ' + t('multi_now', { balance: spokenAmount(Math.max(0, g.after)) }) + '.');
+    const parts = multiGroups(r).map((g) => g.name + ': ' + (r.purchaseTotal ? t('multi_saman', { amount: spokenAmount(r.purchaseTotal) }) + ', ' : '') + g.rows.map((tx) => tx.flags && tx.flags.fullyPaidCash ? t('all_cash') : t(tx.cashForPurchase ? 'multi_cash' : tx.intent === 'payment' ? 'multi_mile' : 'multi_udhaar', { amount: spokenAmount(tx.amount || 0) })).join(', ') + '. ' + t('multi_now', { balance: spokenAmount(Math.max(0, g.after)) }) + '.');
     return parts.join(' ') + (uiLang() === 'en' ? ' Correct?' : ' Theek?');
   }
   async function showMultiCard(r) {
     app.ctx = { type: 'multi', data: r };
     const groups = multiGroups(r);
     const missing = r.transactions.some((tx) => tx.amount == null);
-    renderStage(`<div class="card entry ${groups.length === 1 && groups[0].rows.every((x) => x.intent === 'payment') ? 'payment' : 'credit'}">
+    renderStage(`<div class="card entry ${groups.length === 1 && groups[0].rows.every((x) => x.intent === 'payment' && !x.cashForPurchase) ? 'payment' : 'credit'}">
       ${groups.map((g) => `<div class="tx-group">
         ${g.isNew ? `<div class="tag new">✨ ${t('new_tag')}</div>` : ''}
         <div class="who-row"><div class="who">${esc(g.name)}</div>${g.isNew ? `<button class="btn link inline" data-act="edit-name" data-name="${esc(g.name)}">${t('edit_name')}</button>` : ''}</div>
-        ${g.rows.map(txRowHtml).join('')}
+        ${purchaseLine(g, r)}${g.rows.map(txRowHtml).join('')}
         ${balanceLineRaw(g.before, g.after)}
       </div>`).join('')}
+      ${r.mismatch ? `<div class="alert">⚠️ ${esc(t('mismatch', { total: rupees(r.mismatch.total), paid: rupees(r.mismatch.paid), credit: rupees(r.mismatch.credit) }))}</div>` : ''}
       ${r.text ? `<div class="heard">🎙 ${t('you_said')}: “${esc(r.text)}”</div>` : ''}
       <div class="actions two">
         <button class="btn yes" data-act="confirm" ${missing ? 'disabled' : ''}>${t('right')}</button>
@@ -699,8 +724,10 @@
     app.ctx = null;
     const audioId = r.audioPromise ? await Promise.race([r.audioPromise, new Promise((res) => setTimeout(() => res(null), 2500))]) : null;
     try {
+      const cashTx = r.transactions.find((x) => x.cashForPurchase);
       for (const tx of r.transactions) {
-        if (tx.amount == null || tx.amount <= 0) continue;
+        if (tx.amount == null || tx.amount <= 0 || tx.cashForPurchase) continue;
+        const note = cashTx && tx.intent === 'credit' ? t('purchase_line', { total: rupees(r.purchaseTotal || (cashTx.amount || 0) + tx.amount), cash: rupees(cashTx.amount || 0), credit: rupees(tx.amount) }) : '';
         let cid = tx.customer && tx.customer.id;
         if (!cid) {
           if (!made[tx.newName]) made[tx.newName] = await createCustomer(tx.newName);
@@ -708,7 +735,7 @@
         }
         const res = await post('/api/entries', {
           client_id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), customer_id: cid, intent: tx.intent,
-          amount: tx.amount, items: tx.items || [], transcript: r.text || '', confidence: r.confidence, audio_id: audioId, created_at: new Date().toISOString()
+          amount: tx.amount, items: (tx.items && tx.items.length ? tx.items : (cashTx && cashTx.items) || []), note, transcript: r.text || '', confidence: r.confidence, audio_id: audioId, created_at: new Date().toISOString()
         });
         ids.push(res.entry.id);
         app.state = res.state;
@@ -1222,7 +1249,7 @@
         <div class="due">${e.intent === 'credit' ? rupees(e.amount) : ''}</div>
         <div class="clear">${e.intent === 'payment' ? rupees(e.amount) : ''}</div>
         <div class="kb ${e.balance_after < 0 ? 'clear' : ''}">${balText(e.balance_after)}</div>
-        ${e.transcript || e.audio_id ? `<div class="ksaid">${e.audio_id ? `<button class="play" data-act="play" data-audio="${esc(e.audio_id)}">▶</button>` : ''}${e.transcript ? '“' + esc(e.transcript) + '”' : ''}${itemsText(e.items) ? ' · 🛒 ' + esc(itemsText(e.items)) : ''}</div>` : ''}
+        ${e.transcript || e.audio_id ? `<div class="ksaid">${e.audio_id ? `<button class="play" data-act="play" data-audio="${esc(e.audio_id)}">▶</button>` : ''}${e.transcript ? '“' + esc(e.transcript) + '”' : ''}${itemsText(e.items) ? ' · 🛒 ' + esc(itemsText(e.items)) : ''}${e.note ? ' · ' + esc(e.note) : ''}</div>` : ''}
       </div>`).join('') || '<div class="khata-row"><div class="kd">—</div></div>'}</div>`;
   }
   async function loadKhata(cid) {

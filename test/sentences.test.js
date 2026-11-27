@@ -1,0 +1,71 @@
+// Natural shop sentences, written the way Sarvam / Chrome transcribe them.
+// Each one is checked for its exact effect on the khata.
+const test = require('node:test');
+const assert = require('node:assert');
+const P = require('../public/parser.js');
+const customers = require('../seed.js').seedDemo().customers;
+
+// what the khata should change by, per customer name: + is udhaar added, - is paid off
+function ledgerEffect(r) {
+  const out = {};
+  const name = (x) => (x.customer ? x.customer.name : x.newName);
+  const txs = r.intent === 'multi' ? r.transactions : ['credit', 'payment'].includes(r.intent) ? [r] : [];
+  for (const x of txs) {
+    if (x.cashForPurchase || !x.amount) continue;
+    const n = name(x) || '?';
+    out[n] = (out[n] || 0) + (x.intent === 'payment' ? -x.amount : x.amount);
+  }
+  return out;
+}
+const S = [
+  // [sentence, expected effect, note]
+  ['खुशी गुप्ता ने 200 ग्राम चीनी खरीदी जिसके उसने 200 रुपये दिए और 300 उधार हुए।', { 'खुशी गुप्ता': 300 }],
+  ['राकेश शर्मा ने 300 दिए, 500 उधार।', { 'Rakesh Sharma': 200 }],
+  ['राकेश शर्मा ने 500 का सामान खरीदा, 200 दिए, 300 उधार हुए।', { 'Rakesh Sharma': 300 }],
+  ['पिंकी को 300 का सामान उधार दिया।', { 'Pinky': 300 }],
+  ['पिंकी को 300 का सामान दिया।', { 'Pinky': 300 }],
+  ['पिंकी ने 300 दिए।', { 'Pinky': -300 }],
+  ['पिंकी 300 उधार ले गई।', { 'Pinky': 300 }],
+  ['अब्दुल भाई ने 200 जमा किए।', { 'Abdul Bhai': -200 }],
+  ['अब्दुल भाई ने 200 वापस किए।', { 'Abdul Bhai': -200 }],
+  ['अब्दुल भाई का 200 उधार लिख दो।', { 'Abdul Bhai': 200 }],
+  ['अब्दुल भाई के खाते में 450 लिखो।', { 'Abdul Bhai': 450 }],
+  ['वर्मा जी ने ₹500 दिए।', { 'Verma ji': -500 }],
+  ['वर्मा जी ने यूपीआई से 500 भेजे।', { 'Verma ji': -500 }],
+  ['सुनीता जी ने पूरा हिसाब चुका दिया।', { 'सुनीता देवी': -530 }],
+  ['जोशी काका पौने 300 उधार।', { 'Joshi Kaka': 275 }],
+  ['मोहन शर्मा डेढ़ सौ उधार।', { 'Mohan Sharma': 150 }],
+  ['लक्ष्मी जी 2 किलो चावल 180 और 1 लीटर तेल 160 उधार।', { 'Lakshmi Iyer': 340 }],
+  ['लक्ष्मी जी चावल 180 तेल 160 कुल 340 उधार।', { 'Lakshmi Iyer': 340 }],
+  ['पिंकी 50 उधार, अब्दुल भाई ने 100 दिए।', { 'Pinky': 50, 'Abdul Bhai': -100 }],
+  ['गुड्डू को ₹60 उधार।', { 'गुड्डू': 60 }],
+  ['वंश रस्तोगी ने 300 दिए, 500 उधार।', { 'वंश रस्तोगी': 200 }],
+  ['Rakesh Sharma ne 300 diye, 500 udhaar', { 'Rakesh Sharma': 200 }],
+  ['Pinky 500 udhaar aur 200 diye', { 'Pinky': 300 }],
+  ['Khushi Gupta ne 500 ka saman kharida, 200 diye, 300 udhaar hue', { 'Khushi Gupta': 300 }],
+  ['Abdul bhai 400 ka saman le gaye', { 'Abdul Bhai': 400 }],
+  ['Abdul bhai 100 nahi 200 udhaar', { 'Abdul Bhai': 200 }],
+  ['Verma ji ne paanch sau diye', { 'Verma ji': -500 }],
+  ['Pinky ne poora hisaab clear kar diya', { 'Pinky': -95 }],
+  ['Rakesh Sharma ko 250 udhaar diya', { 'Rakesh Sharma': 250 }],
+  ['Joshi kaka 2 packet doodh 60 udhaar', { 'Joshi Kaka': 60 }],
+  ['खुशी गुप्ता ने 500 का सामान खरीदा, 200 दिए।', { 'खुशी गुप्ता': 300 }],
+  ['खुशी गुप्ता ने 500 का सामान खरीदा, 200 दिए, बाकी उधार।', { 'खुशी गुप्ता': 300 }],
+  ['खुशी गुप्ता ने 500 का सामान खरीदा और पूरे 500 दिए।', {}],
+  ['खुशी गुप्ता ने 500 का सामान खरीदा और 700 दिए।', { 'खुशी गुप्ता': -200 }],
+  ['राकेश शर्मा ने 500 का सामान लिया, 200 नकद दिए।', { 'Rakesh Sharma': 300 }],
+  ['पिंकी ने 400 का सामान खरीदा।', { 'Pinky': 400 }]
+];
+
+test('30 natural sentences: exact khata effect, no fake names', () => {
+  const failures = [];
+  for (const [text, expected] of S) {
+    const r = P.parse(text, { customers });
+    // a full settlement needs the balance: fill it like the app does
+    if (r.flags && r.flags.fullPayment && r.customer) r.amount = customers.find((c) => c.id === r.customer.id) ? { c_sunita: 530, c_pinky: 95 }[r.customer.id] : null;
+    const got = ledgerEffect(r);
+    try { assert.deepStrictEqual(got, expected); }
+    catch (e) { failures.push(`${text}\n   expected ${JSON.stringify(expected)}  got ${JSON.stringify(got)}  [${r.intent}]`); }
+  }
+  assert.strictEqual(failures.length, 0, '\n' + failures.join('\n'));
+});

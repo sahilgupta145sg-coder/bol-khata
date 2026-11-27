@@ -198,3 +198,7 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 .tx-row.payment .tx-amt { color: var(--pay); }
 .tx-edit { border: 2px solid var(--line); background: var(--card); border-radius: 12px; width: 40px; height: 40px; font-size: 18px; }
 .tx-items { grid-column: 1 / -1; font-size: 15px; color: var(--muted); }
+
+.tag.cash { background: #eef1ee; color: #4b5a53; }
+.tx-row.cash .tx-amt { color: #4b5a53; font-size: 28px; }
+.purchase { background: #fff7e8; color: #6b4a00; border-radius: 12px; padding: 8px 12px; font-size: 15px; font-weight: 600; margin: 8px 0 2px; }
