@@ -89,3 +89,11 @@ This project was built hands-free with **Wispr Flow**: the idea, the specs and e
 ## License
 
 MIT
+
+## Building it further with Claude Code
+
+This repo is set up for Claude Code with a team of agents (builders, feature testers, voice QA,
+security auditor, code reviewer, UX reviewer, devops). Start with `docs/CLAUDE_CODE_SETUP.md`.
+Plan and research: `docs/PRODUCT_PLAN.md` · Work queue: `docs/BACKLOG.md` · Feature checklist: `docs/FEATURES.md`.
+
+Tests: `npm test` (unit) · `npm run test:e2e` (browser, phone-size, no keys) · `npm run test:all`.

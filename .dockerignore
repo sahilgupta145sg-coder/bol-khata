@@ -3,3 +3,8 @@ data
 .env
 .git
 *.log
+e2e
+e2e-report
+test-results
+docs
+.claude

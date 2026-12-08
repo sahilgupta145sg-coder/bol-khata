@@ -1,14 +1,39 @@
-name: Starts with one command, no keys
+name: Tests (no keys needed)
 
 on: [push, pull_request, workflow_dispatch]
 
 jobs:
+  unit-and-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests (parser, sentences, commands)
+        run: npm test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests (phone-size, zero keys)
+        run: npm run test:e2e
+        env:
+          CI: true
+      - name: Upload report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            e2e-report
+            test-results
+          retention-days: 7
+
   docker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Parser tests
-        run: node --test
       - name: docker compose up (no API keys)
         run: docker compose up -d --build
       - name: Main screen and API respond
