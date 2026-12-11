@@ -40,6 +40,8 @@ module.exports = defineConfig({
     timeout: 20_000,
     env: {
       PORT: String(PORT), DATA_DIR, SEED_DEMO: 'true', NODE_ENV: 'test',
+      // never touch a real database from tests, even if the shell or .env has Supabase values
+      STORAGE: 'json', SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '',
       WISPR_API_KEY: '', SARVAM_API_KEY: '', LLM_API_KEY: '', ANTHROPIC_API_KEY: ''
     }
   }

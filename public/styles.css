@@ -183,7 +183,8 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 .key { border: 0; background: var(--card); border-radius: 14px; font-size: 28px; font-weight: 800; padding: 16px 0; box-shadow: var(--shadow); }
 
 .toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 12px; z-index: 30; max-width: 90vw; font-weight: 600; }
-.offline-bar { background: var(--warn-bg); color: var(--warn); text-align: center; padding: 6px; font-weight: 700; font-size: 13px; border-radius: 10px; margin-bottom: 8px; }
+.offline-bar { background: var(--warn-bg); color: var(--warn); border: 2px solid #f6d9a8; text-align: center; padding: 8px 10px; font-weight: 700; font-size: 15px; line-height: 1.35; border-radius: 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.offline-bar > div + div { margin-top: 4px; }
 
 /* several transactions on one card */
 .tx-group + .tx-group { border-top: 1px dashed var(--line); margin-top: 14px; padding-top: 14px; }
@@ -216,3 +217,6 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 .help-list { margin: 10px 0 0; padding-left: 0; list-style: none; display: grid; gap: 8px; font-size: 16px; }
 .help-list li { background: #f4f1e8; border-radius: 10px; padding: 8px 12px; }
 .btn.link.flip { display:block; width:100%; text-align:left; margin-top:6px; padding:4px 0; font-size:15px; font-weight:700; color:#1b5e8c; background:none; box-shadow:none; }
+.card .msg.small { font-size: 17px; color: #3b3b3b; }
+.card.not-entry { border-color: #cfd8d3; }
+.card.not-entry .sub { margin-top: 8px; font-weight: 700; }

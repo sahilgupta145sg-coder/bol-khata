@@ -23,7 +23,7 @@ Status: ✅ tested & passing · ⚠️ works, test missing · ❌ broken · 🆕
 | F13 | Questions are never entries | "Kisne sabse lambe samay se paise nahi diye?" | `e2e/ledger.spec.js`, `test/commands.test.js` | ✅ |
 | F14 | Customer balance question | "Abdul bhai ka kitna baaki hai" | `e2e/commands.spec.js` | ✅ |
 | F15 | Shop-level questions without keys | "Kal kitna udhaar diya" | — | ❌ (BACKLOG P0-5) |
-| F16 | Ask your khata with AI | same, with Sarvam key | mock needed | ⚠️ |
+| F16 | Ask your khata with AI | same, with Sarvam key | `e2e/ai-mocked.spec.js` (AI mocked) | ✅ |
 | F17 | Language switch by tap | 🌐 → हिंदी | `e2e/commands.spec.js` | ✅ |
 | F18 | Language switch by voice, mid-card too | "English mein baat karo" | `e2e/commands.spec.js` | ✅ |
 | F19 | Help | "madad" | `e2e/commands.spec.js` | ✅ |
@@ -34,18 +34,19 @@ Status: ✅ tested & passing · ⚠️ works, test missing · ❌ broken · 🆕
 | F24 | Devanagari reminder | "वर्मा जी को रिमाइंडर भेजें" | `e2e/whatsapp.spec.js` | ✅ |
 | F25 | No phone → asks for number | "Pinky ko reminder bhejo" | `e2e/whatsapp.spec.js` | ✅ |
 | F26 | Phone number by voice (Hindi words) | "पिंकी का नंबर जोड़ें" → speak digits | `e2e/whatsapp.spec.js` | ✅ |
-| F27 | UPI pay link in reminder | reminder text has `upi://pay…&am=` | — | ⚠️ |
-| F28 | Receipt after payment (WhatsApp) | customer page → receipts on → pay | — | ⚠️ |
+| F27 | UPI pay link in reminder | reminder text has `upi://pay…&am=` | `e2e/khata-views.spec.js` | ❌ UPI ID is in the text, but no `upi://pay…&am=` link (`upiLink()` unused) |
+| F28 | Receipt after payment (WhatsApp) | customer page → receipts on → pay | `e2e/khata-views.spec.js` | ✅ |
 | F29 | Private khata per browser | two browsers | `e2e/privacy-layout.spec.js` | ✅ |
 | F30 | Header never covers totals (360/412/1068) | look | `e2e/privacy-layout.spec.js` | ✅ |
-| F31 | Customer list + detail + entry history | Grahak tab → tap a name | — | ⚠️ |
-| F32 | Edit / delete an entry | customer page → entry → ✎ | — | ⚠️ |
-| F33 | Settings: reset demo / start empty | Settings tab | — | ⚠️ |
-| F34 | Offline queue (PWA) | DevTools offline → say an entry → back online | — | ⚠️ |
-| F35 | Auto-reload on new version when idle | deploy while app open | — | ⚠️ |
-| F36 | Mic auto-listen + silence detection (Sarvam STT) | "Grahak khud bolega" | `e2e/whatsapp.spec.js` (partly) | ⚠️ |
-| F37 | AI double-check card notes (agree/fixed/unsure) | with Sarvam key | mock needed | ⚠️ |
+| F31 | Customer list + detail + entry history | Grahak tab → tap a name | `e2e/khata-views.spec.js` | ✅ |
+| F32 | Edit / delete an entry | customer page → entry → ✎ | `e2e/khata-views.spec.js` | ❌ Undo + "pichli entry hatao" work; no ✎/delete on customer-page rows |
+| F33 | Settings: reset demo / start empty | Settings tab | `e2e/khata-views.spec.js` | ✅ |
+| F34 | Offline queue (PWA) | DevTools offline → say an entry → back online; reload while offline | `e2e/offline.spec.js`, `e2e/durable-queue.spec.js` | ✅ |
+| F35 | Auto-reload on new version when idle | deploy while app open | `e2e/offline.spec.js` | ✅ |
+| F36 | Mic auto-listen + silence detection (Sarvam STT) | "Grahak khud bolega" | `e2e/whatsapp.spec.js`, `e2e/ai-mocked.spec.js` (STT mocked) | ✅ |
+| F37 | AI double-check card notes (agree/fixed/unsure) | with Sarvam key | `e2e/ai-mocked.spec.js` (AI mocked) | ✅ |
 | F38 | Sign in with Google | — | — | 🆕 P0-2 |
-| F39 | Data survives redeploy | — | — | 🆕 P0-1 |
+| F39 | Data survives redeploy | restart the server | `test/server-storage.test.js` (json + mocked Supabase) | ✅ code · live needs Supabase keys |
+| F42 | Money said as "nahi diye" / "kal denge" is never saved | "Verma ji ne 500 nahi diye" | `test/voice-qa.test.js`, `e2e/not-entry-and-reminder-lang.spec.js` | ✅ |
 | F40 | Rate limits / budget | — | — | 🆕 P0-3 |
 | F41 | Download / delete my shop | — | — | 🆕 P0-8 |

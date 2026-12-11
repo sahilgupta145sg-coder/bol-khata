@@ -11,7 +11,6 @@ const { seedDemo } = require('./seed.js');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
 const AUDIO_DIR = path.join(DATA_DIR, 'audio');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 // a fingerprint of the app's files: open pages compare it and reload themselves after a deploy
@@ -31,49 +30,87 @@ const SARVAM_TTS_MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v3';
 fs.mkdirSync(AUDIO_DIR, { recursive: true });
 
 // ---------------------------------------------------------------------------
-// Storage: one JSON file, written atomically (tmp file + rename)
+// Storage (ADR docs/decisions/001-storage.md): one document per khata, kept by storage.js
+// (json files by default, Supabase Postgres in Mumbai with STORAGE=supabase).
 // ---------------------------------------------------------------------------
 // One khata per browser: each visitor's app sends its own random id (X-Khata header) and gets a
 // private copy of the shop, so on a shared live link nobody can see or wipe anyone else's data.
-// Requests without the header use the single default khata (db.json).
+// Requests without the header use the single default khata.
+// A khata is created only on its first save: visitors who only look (or bots) never create one.
+// Every change is awaited (commit) before the route answers, so "saved" means "in the database".
 const { AsyncLocalStorage } = require('node:async_hooks');
-const KHATA_DIR = path.join(DATA_DIR, 'khata');
+const { createStorage, StorageError, configFromEnv } = require('./storage.js');
 const MAX_IN_MEMORY = 300;
+const HEALTH_CACHE_MS = 20000;
+const HEALTH_WAIT_MS = 2500;   // Docker's healthcheck gives up after 3 s
 const als = new AsyncLocalStorage();
-const slots = new Map();
 const freshDb = () => process.env.SEED_DEMO === 'false'
   ? { shop: { name: 'Meri Dukaan', language: 'hi', upi_id: '' }, customers: [], entries: [] }
   : seedDemo();
-function openSlot(key) {
-  let s = slots.get(key);
-  if (s) { slots.delete(key); slots.set(key, s); return s; }   // keep most recent last
-  const file = key === 'default' ? DB_FILE : path.join(KHATA_DIR, key + '.json');
-  let data = null;
-  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { data = null; }
-  s = { key, file, db: data && data.shop ? data : freshDb(), timer: null };
-  slots.set(key, s);
-  if (!data || !data.shop) writeSlot(s);
-  while (slots.size > MAX_IN_MEMORY) {                           // drop the least recently used (already on disk)
-    const [oldKey, old] = slots.entries().next().value;
-    if (old.timer) { clearTimeout(old.timer); writeSlot(old); }
-    slots.delete(oldKey);
-  }
-  return s;
+const S = () => als.getStore();
+
+// Conflict merge (ADR §3): union of customers and entries by id, local copy wins; shop from local.
+// It must never bring back what someone removed (money reappearing breaks invariant 2):
+// - `gen` changes on every reset ("start afresh"): different gens are different khatas, the newer
+//   one wins outright, no union (the caller refuses a stale write against a newer remote gen);
+// - customers merged away are tombstoned (`deleted_customer_ids`, `merged_into`) and stay gone,
+//   their entries follow them to the customer they were merged into;
+// - an entry deleted (undone) on either side stays deleted.
+const TOMBSTONES_MAX = 2000;
+function mergeDocs(remote, local) {
+  const gr = Number(remote.gen) || 0, gl = Number(local.gen) || 0;
+  if (gr !== gl) return gr > gl ? remote : local;
+  const gone = new Set([].concat(remote.deleted_customer_ids || [], local.deleted_customer_ids || []));
+  const mergedInto = Object.assign({}, remote.merged_into, local.merged_into);
+  const target = (cid) => { let c = cid; for (let i = 0; i < 20 && mergedInto[c]; i++) c = mergedInto[c]; return c; };
+  const remoteEntries = new Map((remote.entries || []).map((e) => [e.id, e]));
+  const localIds = new Set(local.entries.map((e) => e.id));
+  const entries = local.entries.map((e) => {
+    const r = remoteEntries.get(e.id);
+    return r && r.status === 'deleted' && e.status !== 'deleted' ? Object.assign({}, e, { status: 'deleted' }) : e;
+  }).concat((remote.entries || []).filter((e) => !localIds.has(e.id)))
+    .map((e) => (gone.has(e.customer_id) && target(e.customer_id) !== e.customer_id ? Object.assign({}, e, { customer_id: target(e.customer_id) }) : e));
+  const localCust = new Set(local.customers.map((c) => c.id));
+  const customers = local.customers.concat((remote.customers || []).filter((c) => !localCust.has(c.id))).filter((c) => !gone.has(c.id));
+  const out = Object.assign({}, remote, local, { shop: local.shop, customers, entries });
+  if (gone.size) { out.deleted_customer_ids = [...gone].slice(-TOMBSTONES_MAX); out.merged_into = mergedInto; }
+  return out;
 }
-function writeSlot(s) {
-  s.timer = null;
-  fs.mkdirSync(path.dirname(s.file), { recursive: true });
-  const tmp = s.file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(s.db, null, 1));
-  fs.renameSync(tmp, s.file);
+
+// Serialised per khata through slot.chain. On failure the slot is dropped from memory so the
+// half-applied change is forgotten and the next request re-reads the truth from storage.
+function commitSlot(slot) {
+  const { storage, slots } = slot.app;
+  slot.pending++;
+  const run = slot.chain.then(async () => {
+    if (slot.dead) throw new StorageError('unavailable', `khata ${slot.key}: dropped after a failed save`);
+    try {
+      let r;
+      try {
+        r = await storage.saveKhata(slot.key, structuredClone(slot.db), { version: slot.version });
+      } catch (e) {
+        if (!(e instanceof StorageError && e.code === 'conflict')) throw e;
+        const remote = await storage.loadKhata(slot.key);
+        // khata was reset elsewhere after this copy was loaded: this write belongs to the old khata.
+        // Refuse it (503 -> the phone retries against the fresh khata) instead of merging old money in.
+        if (remote && (Number(remote.data.gen) || 0) > (Number(slot.db.gen) || 0)) {
+          throw new StorageError('unavailable', `khata ${slot.key}: reset elsewhere, write refused`);
+        }
+        if (remote) slot.db = mergeDocs(remote.data, slot.db);
+        r = await storage.saveKhata(slot.key, structuredClone(slot.db), { version: remote ? remote.version : 0 });
+      }
+      slot.version = r.version;
+    } catch (e) {
+      slot.dead = true;
+      if (slots.get(slot.key) === slot) slots.delete(slot.key);
+      if (e instanceof StorageError) throw e;
+      throw new StorageError('unavailable', `khata ${slot.key}: save failed`);
+    }
+  });
+  slot.chain = run.catch(() => {});
+  return run.finally(() => { slot.pending--; });
 }
-const S = () => als.getStore() || openSlot('default');
-function loadDb() { slots.delete('default'); openSlot('default'); }
-function saveDb() {
-  const s = S();
-  clearTimeout(s.timer);
-  s.timer = setTimeout(() => writeSlot(s), 50);
-}
+const commit = () => commitSlot(S());
 const id = (p) => p + '_' + crypto.randomBytes(5).toString('hex');
 // Indian shops close their day in IST, whatever timezone the server runs in
 const IST_MS = 330 * 60000;
@@ -121,10 +158,29 @@ function send(res, status, body, headers) {
   res.writeHead(status, Object.assign({ 'Content-Type': isBuf ? 'application/octet-stream' : 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers || {}));
   res.end(isBuf ? body : JSON.stringify(body));
 }
+// JSON error with a friendly message in both languages (message = both, for older clients' toasts)
+const MSG = {
+  storage_unavailable: ['Khata abhi save nahi ho paaya. Entry phone par rakhi hai, thodi der mein apne aap bhej denge.', 'Could not save right now. The entry is kept on this phone and will be sent again shortly.'],
+  bad_amount: ['Rakam sahi nahi hai. 1 se 1,00,00,000 ke beech likhein.', 'That amount is not valid. Use 1 to 1,00,00,000.'],
+  not_found: ['Yeh cheez nahi mili.', 'Not found.'],
+  too_large: ['Bheja gaya data bahut bada hai.', 'The data sent is too large.'],
+  server_error: ['Kuch gadbad ho gayi. Dobara koshish karein.', 'Something went wrong. Please try again.']
+};
+function fail(res, status, error, extra, headers) {
+  const [hi, en] = MSG[error] || MSG.server_error;
+  send(res, status, Object.assign({ error, message: hi + ' / ' + en, message_hi: hi, message_en: en }, extra || {}), headers);
+}
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
-    const chunks = []; let size = 0;
-    req.on('data', (c) => { size += c.length; if (size > (limit || 2e6)) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
+    const chunks = []; let size = 0, over = false;
+    // over the limit: stop keeping the bytes and let the caller answer 413; the connection is closed
+    // only after that answer is sent (destroying here would drop the answer too)
+    req.on('data', (c) => {
+      if (over) return;
+      size += c.length;
+      if (size > (limit || 2e6)) { over = true; chunks.length = 0; reject(Object.assign(new Error('too large'), { status: 413, code: 'too_large' })); }
+      else chunks.push(c);
+    });
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
@@ -141,8 +197,13 @@ function serveStatic(req, res, urlPath) {
   if (!file.startsWith(PUBLIC_DIR)) return send(res, 403, { error: 'forbidden' });
   fs.readFile(file, (err, data) => {
     if (err) {
-      // single page app: unknown paths get the app shell
-      return fs.readFile(path.join(PUBLIC_DIR, 'index.html'), (e2, html) => e2 ? send(res, 404, { error: 'not found' }) : res.writeHead(200, { 'Content-Type': MIME['.html'] }) || res.end(html));
+      // a missing file (has an extension) is a 404; any other path is a page of the app: send the shell
+      if (path.extname(file)) return fail(res, 404, 'not_found');
+      return fs.readFile(path.join(PUBLIC_DIR, 'index.html'), (e2, html) => {
+        if (e2) return fail(res, 404, 'not_found');
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
+        res.end(html);
+      });
     }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
@@ -312,13 +373,16 @@ async function llmParse(text, customers) {
 // ---------------------------------------------------------------------------
 function findCustomer(cid) { return S().db.customers.find((c) => c.id === cid); }
 
-async function handleApi(req, res, url) {
+// Routes that never touch a khata (answered before any khata is loaded)
+async function handleOpenApi(app, req, res, url) {
   const p = url.pathname;
-  const m = req.method;
-
-  if (p === '/api/health') return send(res, 200, { ok: true });
-
-  if (p === '/api/config' && m === 'GET') {
+  // Always 200 so the host never restart-loops during a database blip; pingers watch "db":"ok".
+  if (p === '/api/health') {
+    const h = await app.health();
+    send(res, 200, { ok: true, storage: app.storage.name, db: h.ok ? 'ok' : 'down', ms: h.ms });
+    return true;
+  }
+  if (p === '/api/config' && req.method === 'GET') {
     return send(res, 200, {
       stt: KEYS.wispr ? 'wispr' : KEYS.sarvam ? 'sarvam' : 'browser',
       tts: KEYS.sarvam ? 'sarvam' : 'browser',
@@ -327,14 +391,21 @@ async function handleApi(req, res, url) {
       build: BUILD,
       keys: { wispr: !!KEYS.wispr, sarvam: !!KEYS.sarvam, llm: !!(KEYS.llm || KEYS.anthropic) }
     });
+    return true;
   }
+  return false;
+}
+
+async function handleApi(req, res, url) {
+  const p = url.pathname;
+  const m = req.method;
 
   if (p === '/api/state' && m === 'GET') return send(res, 200, stateView());
 
   if (p === '/api/shop' && m === 'POST') {
     const b = await readJson(req);
     for (const k of ['name', 'language', 'upi_id', 'owner_name']) if (typeof b[k] === 'string') S().db.shop[k] = b[k].trim().slice(0, 80);
-    saveDb();
+    await commit();
     return send(res, 200, stateView());
   }
 
@@ -343,14 +414,22 @@ async function handleApi(req, res, url) {
     const b = await readJson(req);
     if (b.confirm !== 'yes') return send(res, 400, { error: 'confirm required' });
     const shop = { name: String(b.name || '').trim().slice(0, 80) || 'Meri Dukaan', language: String(b.language || 'hi').slice(0, 5), upi_id: String(b.upi_id || '').trim().slice(0, 80), owner_name: '' };
+    const gen = Math.max(Date.now(), (Number(S().db.gen) || 0) + 1);   // a new khata generation: see mergeDocs
     S().db = b.demo ? seedDemo() : { shop, customers: [], entries: [] };
+    S().db.gen = gen;
     if (b.demo) { S().db.shop.language = shop.language; }
-    saveDb();
+    await commit();
     return send(res, 200, stateView());
   }
 
   if (p === '/api/customers' && m === 'POST') {
     const b = await readJson(req);
+    // a retry of the same "add customer" (same client_id) must not create a second person
+    const clientId = typeof b.client_id === 'string' && /^[\w-]{1,64}$/.test(b.client_id) ? b.client_id : null;
+    if (clientId) {
+      const existing = S().db.customers.find((c) => c.client_id === clientId);
+      if (existing) return send(res, 200, { customer: customerView(existing), state: stateView(), duplicate: true });
+    }
     const name = String(b.display_name || '').trim();
     if (!name) return send(res, 400, { error: 'name required' });
     let phone = null;
@@ -360,11 +439,11 @@ async function handleApi(req, res, url) {
       phone = v.phone;
     }
     const c = {
-      id: id('c'), display_name: name.slice(0, 60), english_name: String(b.english_name || Parser.transliterate(name)).slice(0, 60),
+      id: id('c'), client_id: clientId, display_name: name.slice(0, 60), english_name: String(b.english_name || Parser.transliterate(name)).slice(0, 60),
       aliases: Array.isArray(b.aliases) ? b.aliases.slice(0, 10) : [], phone, phone_source: phone ? (b.phone_source || 'keypad') : null,
       language: b.language || S().db.shop.language || 'hi', receipts_on: false, created_at: new Date().toISOString()
     };
-    S().db.customers.push(c); saveDb();
+    S().db.customers.push(c); await commit();
     return send(res, 201, { customer: customerView(c), state: stateView() });
   }
 
@@ -401,7 +480,7 @@ async function handleApi(req, res, url) {
     }
     for (const k of ['display_name', 'language']) if (typeof b[k] === 'string' && b[k].trim()) c[k] = b[k].trim().slice(0, 60);
     if (typeof b.receipts_on === 'boolean') c.receipts_on = b.receipts_on;
-    saveDb();
+    await commit();
     return send(res, 200, { customer: customerView(c), state: stateView() });
   }
 
@@ -416,7 +495,10 @@ async function handleApi(req, res, url) {
     into.aliases = Array.from(new Set(into.aliases.concat(from.aliases, [from.display_name])));
     if (!into.phone && from.phone) { into.phone = from.phone; into.phone_source = from.phone_source; }
     S().db.customers = S().db.customers.filter((c) => c.id !== from.id);
-    saveDb();
+    // tombstone: a stale copy elsewhere must not bring `from` back on a conflict merge
+    S().db.deleted_customer_ids = (S().db.deleted_customer_ids || []).concat(from.id).slice(-TOMBSTONES_MAX);
+    S().db.merged_into = Object.assign({}, S().db.merged_into, { [from.id]: into.id });
+    await commit();
     return send(res, 200, { customer: customerView(into), state: stateView() });
   }
 
@@ -438,7 +520,7 @@ async function handleApi(req, res, url) {
       audio_id: b.audio_id || null, confidence: Number(b.confidence) || null, status: b.status === 'needs_check' ? 'needs_check' : 'saved',
       created_at: b.created_at && !isNaN(Date.parse(b.created_at)) ? new Date(b.created_at).toISOString() : new Date().toISOString()
     };
-    S().db.entries.push(e); saveDb();
+    S().db.entries.push(e); await commit();
     return send(res, 201, { entry: e, customer: customerView(c), state: stateView() });
   }
 
@@ -449,10 +531,14 @@ async function handleApi(req, res, url) {
     if (m === 'DELETE') e.status = 'deleted';
     else {
       const b = await readJson(req);
-      if (b.amount !== undefined) { const a = Number(b.amount); if (a > 0) e.amount = a; }
+      if (b.amount !== undefined) {
+        const a = typeof b.amount === 'number' || typeof b.amount === 'string' ? Number(b.amount) : NaN;
+        if (!isFinite(a) || a <= 0 || a > 10000000) return fail(res, 400, 'bad_amount');
+        e.amount = Math.round(a * 100) / 100;
+      }
       if (b.status === 'saved') e.status = 'saved';
     }
-    saveDb();
+    await commit();
     return send(res, 200, { entry: e, state: stateView() });
   }
 
@@ -509,36 +595,137 @@ async function handleApi(req, res, url) {
     catch (err) { console.warn('[ai]', err.message); return send(res, 502, { error: 'ai failed', detail: String(err.message).slice(0, 200) }); }
   }
 
-  return send(res, 404, { error: 'unknown api route' });
+  return fail(res, 404, 'not_found');
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  try {
-    if (url.pathname.startsWith('/api/')) {
-      const k = String(req.headers['x-khata'] || '');
-      const slot = /^[a-z0-9]{16,40}$/.test(k) ? openSlot(k) : openSlot('default');
-      return await als.run(slot, () => handleApi(req, res, url));
+// createApp({ storage }) -> { server, storage, health, close }. Tests inject their own storage;
+// `node server.js` builds one from STORAGE / SUPABASE_URL / SUPABASE_SERVICE_KEY / DATA_DIR.
+function createApp({ storage, maxSlots = MAX_IN_MEMORY } = {}) {
+  storage = storage || createStorage(configFromEnv());
+  const slots = new Map();      // LRU of khatas in memory, most recent last
+  const loading = new Map();    // khata id -> load in progress (concurrent first requests share it)
+  const app = { storage, slots };
+
+  // Returns the slot already held (pending++) by the caller, who must release it (pending--) when
+  // the request ends: eviction skips held slots, so a request waiting for its body or the AI never
+  // loses its khata from memory half-way.
+  async function getSlot(key) {
+    const hit = slots.get(key);
+    if (hit) { slots.delete(key); slots.set(key, hit); hit.pending++; return hit; }
+    let l = loading.get(key);
+    if (!l) {
+      l = { waiters: 0 };
+      l.promise = (async () => {
+        try {
+          const row = await storage.loadKhata(key);
+          const valid = row && row.data && row.data.shop;
+          // never saved: a fresh khata in memory only; it is written on the first change
+          const slot = { key, app, db: valid ? row.data : freshDb(), version: valid ? row.version : 0, chain: Promise.resolve(), pending: l.waiters, dead: false };
+          slots.set(key, slot);
+          for (const [oldKey, old] of slots) {        // drop least recently used, never one in use
+            if (slots.size <= maxSlots) break;
+            if (old.pending === 0) slots.delete(oldKey);
+          }
+          return slot;
+        } finally { loading.delete(key); }
+      })();
+      loading.set(key, l);
     }
-    const am = url.pathname.match(/^\/audio\/(a_[a-f0-9]+\.(webm|wav))$/);
-    if (am) {
-      const f = path.join(AUDIO_DIR, am[1]);
-      if (!fs.existsSync(f)) return send(res, 404, { error: 'no audio' });
-      res.writeHead(200, { 'Content-Type': am[2] === 'wav' ? 'audio/wav' : 'audio/webm' });
-      return fs.createReadStream(f).pipe(res);
-    }
-    return serveStatic(req, res, decodeURIComponent(url.pathname));
-  } catch (err) {
-    console.error(err);
-    send(res, err.status || 500, { error: err.message || 'server error' });
+    l.waiters++;
+    return l.promise;
   }
-});
+  // also evict when a request ends, so the cap holds once busy khatas go idle
+  function release(slot) {
+    slot.pending--;
+    for (const [oldKey, old] of slots) {
+      if (slots.size <= maxSlots) break;
+      if (old.pending === 0) slots.delete(oldKey);
+    }
+  }
+
+  let healthCache = null, healthInFlight = null;
+  app.health = () => {
+    if (healthCache && Date.now() - healthCache.at < HEALTH_CACHE_MS) return Promise.resolve(healthCache.h);
+    // many pings at cache expiry share one database check
+    if (!healthInFlight) healthInFlight = checkHealth().finally(() => { healthInFlight = null; });
+    return healthInFlight;
+  };
+  async function checkHealth() {
+    const t0 = Date.now();
+    const h = await Promise.race([
+      Promise.resolve().then(() => storage.health()).catch(() => ({ ok: false })),
+      new Promise((r) => setTimeout(() => r({ ok: false }), HEALTH_WAIT_MS).unref())
+    ]);
+    healthCache = { at: Date.now(), h: { ok: !!h.ok, ms: typeof h.ms === 'number' ? h.ms : Date.now() - t0 } };
+    return healthCache.h;
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    try {
+      if (url.pathname.startsWith('/api/')) {
+        if (await handleOpenApi(app, req, res, url)) return;
+        const k = String(req.headers['x-khata'] || '');
+        const slot = await getSlot(/^[a-z0-9]{16,40}$/.test(k) ? k : 'default');
+        try { return await als.run(slot, () => handleApi(req, res, url)); }
+        finally { release(slot); }
+      }
+      const am = url.pathname.match(/^\/audio\/(a_[a-f0-9]+\.(webm|wav))$/);
+      if (am) {
+        const f = path.join(AUDIO_DIR, am[1]);
+        if (!fs.existsSync(f)) return fail(res, 404, 'not_found');
+        res.writeHead(200, { 'Content-Type': am[2] === 'wav' ? 'audio/wav' : 'audio/webm' });
+        return fs.createReadStream(f).pipe(res);
+      }
+      return serveStatic(req, res, decodeURIComponent(url.pathname));
+    } catch (err) {
+      if (res.headersSent) { res.end(); return; }
+      if (err instanceof StorageError) {
+        // StorageError messages hold a khata id and a status code at most: safe to log
+        console.error('[storage]', err.code, err.message);
+        if (err.status === 503) return fail(res, 503, 'storage_unavailable', { retry: true });
+        if (err.status === 400) return send(res, 400, { error: 'bad khata id' });
+        return fail(res, 500, 'server_error');
+      }
+      if (err.code === 'too_large') {
+        res.on('finish', () => setTimeout(() => req.destroy(), 1000).unref());   // stop a sender that keeps going
+        return fail(res, 413, 'too_large', undefined, { Connection: 'close' });
+      }
+      if (err.status && err.status < 500) return send(res, err.status, { error: err.message });
+      console.error('[server]', err && err.message);
+      return fail(res, 500, 'server_error');
+    }
+  });
+  app.server = server;
+  app.close = () => new Promise((resolve) => { server.closeAllConnections(); server.close(() => resolve()); });
+  return app;
+}
+
+// Refuse to start rather than silently fall back to throw-away files in production.
+function storageFromEnv(env) {
+  const cfg = configFromEnv(env);
+  if (cfg.driver !== 'json' && cfg.driver !== 'supabase') throw new Error('STORAGE must be "json" or "supabase"');
+  if (cfg.driver === 'supabase') {
+    const missing = ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY'].filter((n) => !env[n]);
+    if (missing.length) throw new Error('STORAGE=supabase needs ' + missing.join(' and ') + ' (set them in Render > Environment or .env)');
+  }
+  return createStorage(cfg);
+}
 
 if (require.main === module) {
-  loadDb();
-  server.listen(PORT, () => {
+  let storage;
+  try { storage = storageFromEnv(process.env); }
+  catch (e) {
+    // StorageError / our own messages name the variable, never its value
+    console.error('Bol-Khata cannot start: ' + e.message);
+    process.exit(1);
+  }
+  const app = createApp({ storage });
+  app.server.listen(PORT, async () => {
     const mode = KEYS.wispr ? 'Wispr Flow API' : KEYS.sarvam ? 'Sarvam AI' : 'browser speech (no keys needed)';
     console.log(`Bol-Khata running on http://localhost:${PORT}  |  speech: ${mode}  |  understanding: ${AI_PROVIDER ? AI_PROVIDER + ' AI + rules' : 'built-in rules'}`);
+    const h = await app.health();
+    console.log(`storage: ${storage.name}${storage.name === 'supabase' ? ' (Mumbai)' : ''} | db ${h.ok ? 'ok' : 'DOWN'} ${h.ms} ms`);
   });
 }
-module.exports = { server, loadDb, _db: () => S().db };
+module.exports = { createApp, mergeDocs, freshDb, storageFromEnv };

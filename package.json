@@ -4,14 +4,15 @@
   "description": "Voice-first udhaar ledger (khata) for Indian kirana shops. Speak in Hindi, Hinglish or English; works with zero API keys.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node --env-file-if-exists=.env server.js",
+    "backup": "node --env-file-if-exists=.env scripts/backup.js",
     "test": "node --test test/*.test.js",
     "test:e2e": "playwright test",
     "test:all": "node --test test/*.test.js && playwright test",
     "e2e:install": "playwright install chromium"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.9"
   },
   "license": "MIT",
   "devDependencies": {

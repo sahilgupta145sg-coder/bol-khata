@@ -56,7 +56,19 @@
       undo_q: 'Pichli entry hatayein? {name}, {amount}.', undone: 'Entry hata di.', nothing_undo: 'Hatane ke liye koi entry nahi.',
       remind: '📲 Yaad dilao', remind_open: 'WhatsApp khul raha hai. Bhejne ke liye Send dabaiye.', no_phone: '{name} ka number nahi hai. Pehle number jodiye.',
       big_amount: 'Yeh {name} ke aam udhaar se bahut zyada hai. Ank: {digits}. Pakka?',
-      offline_saved: 'Internet nahi hai. Baad mein bhejenge.', offline_bar: 'Offline — {n} entry bhejni baaki',
+      offline_saved: 'Internet nahi hai. Phone mein save hai — internet aate hi bhej denge.', offline_bar: 'Offline — {n} entry bhejni baaki',
+      server_saved: 'Server abhi jawab nahi de raha. Phone mein save hai — thodi der mein bhej denge.',
+      offline_mode: 'Offline — pichhla khata dikh raha hai. Entry boliye, phone mein save hogi.',
+      queue_waiting: '{n} entry bhejni baaki — phone mein save hai',
+      queue_waiting_1: '1 entry bhejni baaki — phone mein save hai',
+      queue_dropped: 'Yeh entry server ne nahi maani: “{text}”. Kripya dobara boliye.',
+      no_server: 'Server se connect nahi ho paya. Internet chalu karke dobara kholiye.',
+      not_entry: 'Theek hai, kuch nahi likha — aapne “{text}” kaha.', heard_amount: 'Suna: {amount} — khate mein nahi gaya',
+      ne_negated: 'Paise nahi diye/liye, isliye entry nahi.', ne_future: 'Yeh baad ki baat hai — jab paise lein ya dein, tab boliye.',
+      ne_conditional: 'Yeh “agar” wali baat hai — jab sach mein ho, tab boliye.', ne_question: 'Yeh sawaal laga, entry nahi.',
+      ne_price: 'Yeh daam (rate) laga, kisi ka udhaar nahi.', ne_shopMoney: 'Yeh dukaan ka kharcha laga, grahak ka hisaab nahi.',
+      ne_alreadyWritten: 'Yeh pehle se likha hai, dobara nahi likha.', ne_other: 'Isme koi len-den nahi laga.',
+      remind_lang_fallback: '{lang} mein message abhi nahi hai — {used} mein bana diya.',
       keypad_amount: 'Rakam likhiye', keypad_phone: 'Mobile number', done: 'Theek',
       no_mic: 'Is browser mein mic nahi chalta. Neeche likhiye, ya Chrome kholiye.',
       customers_title: 'Grahak', search: 'Naam se dhundhiye…', days: 'din', no_number: 'number nahi', add_number: '+ Number jodein', change_number: '✎ Number badlein',
@@ -115,7 +127,19 @@
       undo_q: 'Remove last entry? {name}, {amount}.', undone: 'Entry removed.', nothing_undo: 'Nothing to remove.',
       remind: '📲 Remind', remind_open: 'Opening WhatsApp. Tap Send to send it.', no_phone: 'No number for {name}. Add a number first.',
       big_amount: 'This is much more than {name} usually takes. Digits: {digits}. Sure?',
-      offline_saved: 'No internet. Will send later.', offline_bar: 'Offline — {n} entries waiting',
+      offline_saved: 'No internet. Saved on this phone — will sync when back online.', offline_bar: 'Offline — {n} entries waiting',
+      server_saved: 'Server is not answering. Saved on this phone — will sync shortly.',
+      offline_mode: 'Offline — showing your last saved khata. Keep speaking; entries are saved on this phone.',
+      queue_waiting: '{n} entries waiting to sync — saved on this phone',
+      queue_waiting_1: '1 entry waiting to sync — saved on this phone',
+      queue_dropped: 'The server did not accept this entry: “{text}”. Please say it again.',
+      no_server: 'Could not reach the server. Turn on internet and open the app again.',
+      not_entry: 'OK, nothing written — you said “{text}”.', heard_amount: 'Heard: {amount} — not added to the khata',
+      ne_negated: 'No money changed hands, so no entry.', ne_future: 'That is for later — say it when the money is given or taken.',
+      ne_conditional: 'That was an “if” — say it when it really happens.', ne_question: 'That sounded like a question, not an entry.',
+      ne_price: 'That sounded like a price, not anyone’s credit.', ne_shopMoney: 'That sounded like a shop expense, not a customer’s khata.',
+      ne_alreadyWritten: 'That is already written, so it was not added again.', ne_other: 'No money changed hands here.',
+      remind_lang_fallback: 'No {lang} message yet — made it in {used}.',
       keypad_amount: 'Enter amount', keypad_phone: 'Mobile number', done: 'Done',
       no_mic: 'This browser has no speech input. Type below, or open in Chrome.',
       customers_title: 'Customers', search: 'Search by name…', days: 'days', no_number: 'no number', add_number: '+ Add number', change_number: '✎ Change number',
@@ -187,29 +211,70 @@
     let body = null;
     try { body = await res.json(); } catch (e) { /* audio etc */ }
     if (!res.ok) { const err = new Error((body && (body.message || body.error)) || res.status); err.status = res.status; err.body = body; throw err; }
+    if (body && (body.state || (body.shop && Array.isArray(body.customers)))) scheduleCache();   // fresh khata from the server
     return body;
   }
   const post = (path, data, method) => api(path, { method: method || 'POST', body: JSON.stringify(data || {}) });
 
+  // "Keep it on the phone and retry" errors: no answer at all (network down) or the server/database is
+  // down (5xx). A 4xx means the request itself was rejected, so retrying the same thing will not help.
+  const retryable = (e) => !e || !e.status || e.status >= 500 || e.status === 408 || e.status === 429;
+
+  // The last khata the server sent, kept on this phone so the app can open with no internet (F34).
+  // Stored per khata id, so another khata's numbers can never appear here.
+  const STATE_KEY = 'bk_state_' + KHATA;
+  function cacheState() {
+    if (!app.state || app.offline) return;
+    try { localStorage.setItem(STATE_KEY, JSON.stringify(app.state)); } catch (e) { /* storage full: not fatal */ }
+  }
+  // Writing the whole khata is slow on cheap phones: do it once, shortly after server data arrives
+  // (the caller assigns app.state right after api() returns), never on plain redraws.
+  let cacheTimer = null;
+  function scheduleCache() { clearTimeout(cacheTimer); cacheTimer = setTimeout(flushCache, 800); }
+  function flushCache() { if (cacheTimer == null) return; clearTimeout(cacheTimer); cacheTimer = null; cacheState(); }
+  // a reload or closing the tab must not lose the latest copy
+  window.addEventListener('pagehide', flushCache);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushCache(); });
+  function cachedState() {
+    try { const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); return s && s.shop && Array.isArray(s.customers) ? s : null; }
+    catch (e) { return null; }
+  }
+
   async function refresh() {
-    app.state = await api('/api/state');
+    try { app.state = await api('/api/state'); }
+    catch (e) { if (retryable(e)) { app.offline = true; renderOfflineBar(); } throw e; }
+    app.offline = false;
     render();
   }
 
-  function saveQueue() { localStorage.setItem('bk_queue', JSON.stringify(app.queue)); }
+  function saveQueue() { try { localStorage.setItem('bk_queue', JSON.stringify(app.queue)); } catch (e) { /* storage full */ } }
+  let flushing = false;
   async function flushQueue() {
-    if (!app.queue.length || !navigator.onLine) return;
-    const pending = app.queue.slice();
-    for (const item of pending) {
-      try {
-        await post('/api/entries', item);
+    if (flushing || !navigator.onLine || (!app.queue.length && !app.offline)) return;
+    flushing = true;
+    const dropped = [];
+    try {
+      for (const item of app.queue.slice()) {
+        try {
+          await post('/api/entries', item);
+        } catch (e) {
+          if (retryable(e)) break;                   // server/db/network down: keep it, try again later
+          dropped.push(item);                        // the entry itself was refused (4xx): tell the shopkeeper
+        }
         app.queue = app.queue.filter((q) => q.client_id !== item.client_id);
         saveQueue();
-      } catch (e) { if (!e.status) break; app.queue = app.queue.filter((q) => q.client_id !== item.client_id); saveQueue(); }
-    }
-    await refresh().catch(() => {});
+      }
+      await refresh().catch(() => {});
+    } finally { flushing = false; }
+    renderOfflineBar();
+    if (dropped.length && !app.ctx) {
+      const msgs = dropped.map((d) => t('queue_dropped', { text: d.transcript || rupees(d.amount) }));
+      renderStage(`<div class="card warn">${msgs.map((m) => `<div class="msg">⚠️ ${esc(m)}</div>`).join('')}</div>`);
+      speak(msgs[0]);
+    } else if (dropped.length) toast(t('queue_dropped', { text: dropped[0].transcript || rupees(dropped[0].amount) }));
   }
   window.addEventListener('online', flushQueue);
+  window.addEventListener('offline', () => renderOfflineBar());
   setInterval(flushQueue, 15000);
 
   // ---------------------------------------------------------------------------
@@ -474,15 +539,21 @@
     'audio-capture': { hi: 'Mic nahi mila. Mic jodiye ya doosra mic chuniye.', en: 'No microphone found. Connect or choose a microphone.' },
     'network': { hi: 'Internet dheema hai. Phir boliye.', en: 'The internet is slow. Please say it again.' }
   };
+  // Chrome's guesses for the same speech. Safety first (invariant 2): if ANY guess says no money moved
+  // ("500 nahi diye"), believe that one; if the money guesses disagree on who or how much, never auto-save.
   function bestCandidate(cands) {
-    let best = cands[0], bestScore = -1;
+    let best = cands[0], bestScore = -1, notEntry = null;
+    const seen = new Set();
     cands.forEach((c, i) => {
       const r = P.parse(c, { customers: customers() });
+      if (r.flags && r.flags.notEntry && notEntry == null) notEntry = c;
+      if (['credit', 'payment'].includes(r.intent)) seen.add(r.intent + '|' + (r.customer ? r.customer.id : r.newName || '') + '|' + r.amount);
       let score = r.intent === 'unknown' ? 0 : r.confidence + (r.customer ? 0.1 : 0) - i * 0.01;
       if (app.ctx && app.ctx.type === 'phone') score = P.validatePhone(P.extractPhoneDigits(c)).ok ? 2 - i * 0.01 : 0;
       if (score > bestScore) { bestScore = score; best = c; }
     });
-    return best;
+    if (app.ctx && app.ctx.type === 'phone') return { text: best, disagree: false };
+    return { text: notEntry != null ? notEntry : best, disagree: notEntry == null && seen.size > 1 };
   }
   async function handleUtterance(text, blob, candidates, opts) {
     opts = opts || {};
@@ -490,7 +561,8 @@
       const m = MIC_ERRORS[opts.error];
       if (m) return sayAndShowError(m[uiLang()] || m.hi);
     }
-    if (candidates && candidates.length > 1) text = bestCandidate(candidates);
+    let unsureHeard = false;
+    if (candidates && candidates.length > 1) { const pick = bestCandidate(candidates); text = pick.text; unsureHeard = pick.disagree; }
     stopCountdown();
     setLive(text);
     const ctx = app.ctx;
@@ -541,7 +613,7 @@
     // With a key, the AI reads every money sentence (any language). The rules answer is the
     // fallback, and the AI's answer is only used after it passes the checks in fromAi().
     const money = ['credit', 'payment', 'multi', 'unknown'].includes(r.intent) || r.confidence < 0.85 || (r.intent === 'balance_query' && !r.customer);
-    if (app.config.llm && money && r.intent !== 'add_phone' && !r.isConfirm && !r.isDeny) {
+    if (app.config.llm && money && r.intent !== 'add_phone' && !r.isConfirm && !r.isDeny && !(r.flags && r.flags.notEntry)) {
       setLive(text + '  · ' + t('thinking'));
       // one read; only when it disagrees with the rules is a second read asked, and the two must agree
       const a1 = await askAi(text);
@@ -551,6 +623,7 @@
         else { const a2 = await askAi(text); r = reconcileAi(r, [a1, a2].filter(Boolean), text); }
       }
     }
+    if (unsureHeard && r.confidence != null) r.confidence = Math.min(r.confidence, 0.6);   // the guesses disagreed: show the card
     r.blob = blob;
     r.audioPromise = blob && blob.size > 1500 ? uploadAudio(blob) : null;
     await runIntent(r);
@@ -686,6 +759,9 @@
 
   async function runIntent(r) {
     const st = app.state;
+    if (r.flags && r.flags.notEntry && !['credit', 'payment', 'multi'].includes(r.intent)) return showNotEntry(r);
+    // Defence in depth: a money result that still carries a "not an entry" flag must never auto-save.
+    if (r.flags && r.flags.notEntry) r.confidence = Math.min(r.confidence || 0, 0.6);
     switch (r.intent) {
       case 'multi':
         app.failures = 0;
@@ -710,7 +786,7 @@
       case 'reminder': {
         const c = r.customer && customerById(r.customer.id);
         if (!c) return r.flags.ambiguous ? showChooseCard(Object.assign(r, { intent: 'reminder' })) : sayAndShowError(t('ask_customer'));
-        return sendReminder(c);
+        return sendReminder(c, r.reminderLanguage);
       }
       case 'add_phone': {
         if (r.flags.newCustomer && r.newName) {
@@ -979,7 +1055,7 @@
     }
     r.customer = chosen; r.flags.ambiguous = false;
     if (r.intent === 'balance_query') return showBalance(customerById(pick.id));
-    if (r.intent === 'reminder') return sendReminder(customerById(pick.id));
+    if (r.intent === 'reminder') return sendReminder(customerById(pick.id), r.reminderLanguage);
     if (r.intent === 'add_phone') return startPhoneCapture(customerById(pick.id), r.phone);
     if (r.flags.fullPayment) { const c = customerById(pick.id); r.amount = c ? Math.max(0, c.balance) : null; }
     return showEntryCard(r, { picked: true });
@@ -1001,6 +1077,18 @@
   async function showAsk(q) {
     renderStage(`<div class="card warn"><div class="msg">${esc(q)}</div><div class="actions"><button class="btn ghost" data-act="cancel">${t('no')}</button></div></div>`);
     await speak(q); autoListen();
+  }
+
+  // Money was said but nothing was given or taken ("500 nahi diye", "kal denge", "tel 160 ka hai"):
+  // say so plainly and save nothing (invariants 2 and 4). The amount shown is the one the parser heard.
+  async function showNotEntry(r) {
+    app.ctx = null; app.failures = 0;
+    const why = t('ne_' + r.flags.notEntry) !== 'ne_' + r.flags.notEntry ? t('ne_' + r.flags.notEntry) : t('ne_other');
+    const said = String(r.text || '').trim();
+    const msg = t('not_entry', { text: said });
+    const heard = r.spokenAmount != null ? `<div class="sub">${esc(t('heard_amount', { amount: rupees(r.spokenAmount) }))}</div>` : '';
+    renderStage(`<div class="card not-entry"><div class="kicker">✋</div><div class="msg">${esc(msg)}</div><div class="msg small">${esc(why)}</div>${heard}</div>`);
+    await speak(t('not_entry', { text: said }) + ' ' + why);
   }
 
   async function showInfo(msg, extraHtml) {
@@ -1098,11 +1186,14 @@
         setTimeout(() => { if (!app.ctx && stageVersion === v) renderStage(hintHtml()); }, 6000);
       }
     } catch (e) {
-      if (e.status) { toast(String(e.message)); return; }
-      app.queue.push(payload); saveQueue();          // offline: keep it, send later
-      renderStage(`<div class="card warn"><div class="msg">📶 ${esc(t('offline_saved'))}</div></div>`);
+      if (!retryable(e)) { toast(String(e.message)); return; }
+      // network down or server/database down: keep it on the phone, send later with the same client_id
+      app.queue.push(payload); saveQueue();
+      if (!e.status) app.offline = true;
+      const note = e.status ? t('server_saved') : t('offline_saved');
+      renderStage(`<div class="card warn queued-note"><div class="msg">📶 ${esc(note)}</div></div>`);
       renderOfflineBar();
-      speak(t('offline_saved'));
+      speak(note);
     }
   }
 
@@ -1282,9 +1373,10 @@
   const withJi = (n) => /(\bji|जी)\s*$/i.test(n) ? n : n + ' ji';
   function waLink(phone, text) { return 'https://wa.me/91' + phone + '?text=' + encodeURIComponent(text); }
   // A tap on a real link always opens WhatsApp; a tab opened by voice alone would be blocked by the browser.
-  async function showWhatsApp(c, text, spoken) {
+  async function showWhatsApp(c, text, spoken, note) {
     app.ctx = null;
     renderStage(`<div class="card wa"><div class="kicker">💬 ${t('wa_title')} · ${esc(c.display_name)} · ${c.phone.slice(0, 5)} ${c.phone.slice(5)}</div>
+      ${note ? `<div class="alert">🌐 ${esc(note)}</div>` : ''}
       <div class="wa-bubble">${esc(text).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>
       <a class="btn wa-btn" href="${esc(waLink(c.phone, text))}" target="_blank" rel="noopener" data-wa="1">${t('wa_send')}</a>
       <div class="note">${t('wa_hint')}</div></div>`);
@@ -1294,10 +1386,16 @@
   function recentCredits(c, n) {
     return app.state.entries.filter((e) => e.customer_id === c.id && e.intent === 'credit').slice(0, n);
   }
-  async function sendReminder(c) {
+  // lang: the language the shopkeeper asked for ("English mein reminder bhejo"); we have message words
+  // for Hindi/Hinglish and English only, otherwise the customer's usual language is used and we say so.
+  async function sendReminder(c, lang) {
     if (!c.phone) { await speak(t('no_phone', { name: c.display_name })); return askLinkPhone(c); }
     const shop = app.state.shop;
-    const en = c.language && !['hi', 'mr'].includes(c.language);
+    const usual = !!(c.language && !['hi', 'mr'].includes(c.language));
+    const known = { hi: false, mr: false, en: true };
+    const en = lang && lang in known ? known[lang] : usual;
+    const langName = (code) => { const l = LANGS.find((x) => x.code === code); return l ? l.sub.split(' ')[0] : code; };
+    const fallbackNote = lang && !(lang in known) ? t('remind_lang_fallback', { lang: langName(lang), used: langName(en ? 'en' : 'hi') }) : '';
     const fmt = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
     const recent = app.state.entries.filter((e) => e.customer_id === c.id).slice(0, 4);
     const lines = recent.map((e) => `• ${fmt(e.created_at)}: ${e.intent === 'payment' ? (en ? 'paid' : 'jama') : (en ? 'credit' : 'udhaar')} ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}`).join('\n');
@@ -1306,7 +1404,7 @@
     const text = en
       ? `Hello ${c.display_name} 🙏\nThis is a gentle reminder from ${shop.name}.\nYour balance: *${rupees(c.balance)}*\n${lines}${upiId ? '\nPay by UPI to: ' + upiId : ''}\nThank you!`
       : `Namaste ${withJi(c.display_name)} 🙏\n${shop.name} mein aapka *${rupees(c.balance)}* baaki hai.\n${lines}${upiId ? '\nUPI se bhejein: ' + upiId : ''}\nDhanyavaad!`;
-    await showWhatsApp(c, text, t('remind_open'));
+    await showWhatsApp(c, text, (fallbackNote ? fallbackNote + ' ' : '') + t('remind_open'), fallbackNote);
   }
   function sendReceipt(c, entryId) {
     const e = app.state.entries.find((x) => x.id === entryId);
@@ -1393,7 +1491,11 @@
   }
   function renderOfflineBar() {
     const el = $('#offlineBar');
-    if (el) el.innerHTML = app.queue.length ? `<div class="offline-bar">📶 ${esc(t('offline_bar', { n: app.queue.length }))}</div>` : '';
+    if (!el) return;
+    const n = app.queue.length, lines = [];
+    if (app.offline) lines.push(t('offline_mode'));
+    if (n) lines.push(!navigator.onLine && !app.offline ? t('offline_bar', { n }) : t(n === 1 ? 'queue_waiting_1' : 'queue_waiting', { n }));
+    el.innerHTML = lines.length ? `<div class="offline-bar" role="status">${lines.map((l) => `<div>📶 ${esc(l)}</div>`).join('')}</div>` : '';
   }
   function renderEngineChip() {
     const chip = $('#engineChip');
@@ -1844,25 +1946,41 @@
   // ---------------------------------------------------------------------------
   // Boot
   // ---------------------------------------------------------------------------
-  (async function boot() {
-    try { app.config = await api('/api/config'); } catch (e) { /* keyless defaults */ }
-    if (app.config.stt !== 'browser' && !(navigator.mediaDevices && window.MediaRecorder)) app.config.stt = 'browser';
-    try { await refresh(); } catch (e) {
-      $('#view').innerHTML = `<div class="card warn"><div class="msg">Server se connect nahi ho paya. Internet / server check karein.</div></div>`;
-      return;
-    }
-    maybeSetup();
-    flushQueue();
+  // Runs once per page load, on every start-up path (online, offline from the saved khata, or no khata yet)
+  function startBackground() {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     // a newer version was deployed: reload quietly, but never in the middle of an entry or while listening
     const checkUpdate = async () => {
       try {
         const c = await fetch('/api/config', { cache: 'no-store' }).then((r) => r.json());
-        if (c.build && app.config.build && c.build !== app.config.build && !app.ctx && !app.listening && !document.querySelector('#overlay:not(.hidden)')) location.reload();
+        // started offline without a config: take this one as the running build (and its keys)
+        if (!app.config.build) { Object.assign(app.config, c); fixStt(); return; }
+        if (c.build && c.build !== app.config.build && !app.ctx && !app.listening && !document.querySelector('#overlay:not(.hidden)')) location.reload();
       } catch (e) { /* offline: keep going */ }
     };
     setInterval(checkUpdate, 60000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+  }
+  function fixStt() { if (app.config.stt !== 'browser' && !(navigator.mediaDevices && window.MediaRecorder)) app.config.stt = 'browser'; }
+
+  (async function boot() {
+    try { app.config = await api('/api/config'); } catch (e) { /* keyless defaults */ }
+    fixStt();
+    startBackground();
+    try { await refresh(); } catch (e) {
+      // no internet / server down: open from the last khata saved on this phone; entries go to the queue
+      const cached = retryable(e) ? cachedState() : null;
+      if (!cached) {
+        $('#view').innerHTML = `<div class="card warn"><div class="msg">${esc(t('no_server'))}</div></div>`;
+        // try again in a while (no khata yet, so flushQueue cannot help)
+        const retry = setInterval(() => { refresh().then(() => { clearInterval(retry); maybeSetup(); flushQueue(); }).catch(() => {}); }, 15000);
+        return;
+      }
+      app.state = cached; app.offline = true;
+      render();
+    }
+    maybeSetup();
+    flushQueue();
   })();
 
   // for tests / debugging in the console

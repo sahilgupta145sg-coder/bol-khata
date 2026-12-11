@@ -8,8 +8,10 @@ Each item: owner agent → acceptance criteria (AC). Tick `[x]` only when the De
 ## P0 — before the finale
 
 ### P0-1 Durable data (no khata is ever lost)  · architect → backend-builder
-- [ ] ADR in `docs/decisions/001-storage.md` (Supabase Postgres Mumbai vs Neon vs Render disk).
-- [ ] One storage interface in `server.js`; drivers: `json` (local/dev/tests, default) and `supabase`.
+Status 11 Dec: code done and tested (json + mocked Supabase, restart test, backup script, health touches DB,
+phone keeps entries on 5xx/offline). **Live still pending:** Sahil creates Supabase project + keys in Render, then deploy.
+- [x] ADR in `docs/decisions/001-storage.md` (Supabase Postgres Mumbai vs Neon vs Render disk).
+- [x] One storage interface (`storage.js`, wired in `server.js`); drivers: `json` (local/dev/tests, default) and `supabase`.
   Chosen with `STORAGE=json|supabase`.
 - AC: redeploying / restarting the server keeps every shop's data; `npm run test:all` passes with
   the json driver; an e2e test with the supabase driver mocked (or a test project) passes.
