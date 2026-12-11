@@ -6,6 +6,17 @@
  *
  *   parse("Sharma ji, do kilo cheeni, ek tel, saadhe teen sau udhaar", { customers })
  *   -> { intent: "credit", customer: {...}, amount: 350, items: [...], confidence: 0.95 }
+ *
+ * Result contract for the app (invariants 2 and 4):
+ *   - notEntry: money was SAID but not GIVEN ("500 nahi diye", "kal denge", "95 na?", "dukaan ka kiraya").
+ *     intent = 'unknown', amount = null, result.notEntry = flags.notEntry = reason
+ *     ('negated' | 'future' | 'question' | 'conditional' | 'alreadyWritten' | 'price' | 'shopMoney'),
+ *     spokenAmount = what was heard. Show a short note, NEVER a save card, never auto-save.
+ *   - caution: a real entry said next to a no / promise / question / unused correction
+ *     ("500 diye, baaki kal denge"). intent stays credit/payment, flags.caution = true,
+ *     confidence <= 0.6: show the card and wait for a tap.
+ *   - auto-save only when intent is credit/payment, a customer is matched, an amount is set,
+ *     confidence >= 0.85 and nothing is ambiguous. 'multi' always shows a card.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -152,6 +163,7 @@
     ['seventeen', 17], ['eighteen', 18], ['nineteen', 19], ['twenty', 20], ['thirty', 30], ['forty', 40], ['fifty', 50],
     ['sixty', 60], ['seventy', 70], ['eighty', 80], ['ninety', 90]
   ];
+  const EN_NUMBER_SET = new Set(EN_NUMBERS.map(([w]) => canonical(w)));
   const NUMBER_WORDS = new Map();
   for (const [w, n] of HINDI_NUMBERS.concat(EN_NUMBERS)) {
     const c = canonical(w);
@@ -167,7 +179,9 @@
   const MONEY = makeSet(['rupaye', 'rupay', 'rupiya', 'rupees', 'rupee', 'rs', 'rupe', 'rupaiya'], true);
   const KW = {
     credit: makeSet(['udhaar', 'udhar', 'udhari', 'credit', 'khate', 'khata', 'likho', 'likh', 'likhna', 'likhiye', 'liya', 'liye', 'lekar', 'legaye', 'baki', 'baaki', 'loan', 'borrowed', 'owes', 'owe', 'owed', 'took', 'due', 'dues', 'pending', 'outstanding'], true),
-    payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid', 'chukta', 'clear', 'cleared', 'bheje', 'bheja', 'bhejaa', 'bhejo', 'transfer', 'transferred', 'sent', 'mila', 'aaya', 'aaye', 'aya', 'pays', 'paying', 'gives', 'deposited', 'settled'], true),
+    payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid', 'chukta', 'clear', 'cleared', 'bheje', 'bheja', 'bhejaa', 'bhejo', 'transfer', 'transferred', 'sent', 'mila', 'aaya', 'aaye', 'aya', 'pays', 'paying', 'gives', 'deposited', 'settled',
+      // UPI apps and "aa gaya": money came in. 'pay' alone ("200 pay kiye"), 'got 500 from'
+      'pay', 'paytm', 'gpay', 'phonepe', 'phonpe', 'fonpe', 'bhim', 'aagaya'], true),
     query: makeSet(['kitna', 'kitne', 'kitni', 'kiska', 'kiske', 'kiski', 'kaun', 'balance', 'bakaya', 'bacha', 'batao', 'bataiye']),
     reminder: makeSet(['yaad', 'yad', 'remind', 'reminder', 'remainder', 'rimaindar', 'rimainder', 'riminder', 'tagada', 'takaja'], true),
     undo: makeSet(['hatao', 'hata', 'hatado', 'mitao', 'mita', 'delete', 'galti', 'pichla', 'pichli', 'pichhla'], true),
@@ -189,7 +203,7 @@
     'kiye', 'kiya', 'ki', 'kar', 'karke', 'diye', 'liye', 'wapas', 'abhi', 'turant', 'nakad', 'cash', 'online', 'upi', 'paytm', 'gpay', 'phonepe',
     'kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'liya', 'li', 'le', 'lekar', 'mangaya', 'mangwaya', 'becha', 'diya',
     // fillers people start sentences with
-    'acha', 'accha', 'achha', 'achchha', 'chalo', 'suno', 'arre', 'are', 'dekho', 'bas', 'ab', 'haanji', 'hmm', 'umm', 'matlab', 'yani', 'yaani', 'likhna', 'note', 'lijiye',
+    'acha', 'accha', 'achha', 'achchha', 'chalo', 'suno', 'sun', 'suniye', 'sunie', 'suniyo', 'yaar', 'yar', 'kya', 'agar', 'okay', 'got', 'google', 'sorry', 'oops', 'arre', 'are', 'dekho', 'bas', 'ab', 'haanji', 'hmm', 'umm', 'matlab', 'yani', 'yaani', 'likhna', 'note', 'lijiye',
     // English: commands, pronouns, helpers and linking words
     'give', 'add', 'put', 'write', 'mark', 'enter', 'record', 'take', 'make', 'for', 'from', 'of', 'on', 'at', 'in', 'into', 'a', 'an', 'it', 'its', 'that', 'this', 'with', 'by', 'as', 'so', 'then', 'which', 'who', 'what',
     'i', 'me', 'my', 'he', 'she', 'his', 'her', 'him', 'they', 'them', 'their', 'we', 'us', 'our', 'you', 'your', 'has', 'have', 'had', 'was', 'were', 'will', 'would', 'should', 'just', 'also', 'still', 'now', 'yesterday', 'kindly',
@@ -205,7 +219,7 @@
   const isFunctionWord = (t) => FUNCTION.has(t.c);
   const CASE_MARKERS = ['ne', 'ko', 'ka', 'ki', 'ke'];
   // words that mark a purchase: "500 ka saman kharida", "cheeni khareedi"
-  const PURCHASE = makeSet(['kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'bought', 'purchase', 'purchased', 'saman', 'samaan', 'sauda', 'goods', 'groceries', 'items', 'stuff']);
+  const PURCHASE = makeSet(['billbana', 'kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'kharid', 'bought', 'purchase', 'purchased', 'saman', 'samaan', 'sauda', 'goods', 'groceries', 'items', 'stuff']);
   // English: "owes 500 more", "500 is pending", "rest on credit": what is left of today's purchase
   const MSG_WORDS = makeSet(['message', 'msg', 'maisej', 'mesej', 'messej', 'whatsapp', 'whatsap', 'watsapp', 'vatsap', 'vhatsap', 'watsap', 'sms'], true);
   const OLD_DUES = makeSet(['purana', 'purane', 'purani', 'pichla', 'pichle', 'pichhle', 'pichhla', 'old', 'previous', 'jama', 'chukaya', 'chukaye', 'chuka', 'chukta', 'wapas', 'vapas', 'lautaye', 'dues', 'hisaab', 'hisab', 'baqaya', 'bakaya'], true);
@@ -216,7 +230,7 @@
   // "300 udhaar hue / ho gaye / baaki rahe": the rest of a purchase became credit
   const BECAME = makeSet(['hue', 'hua', 'huye', 'hui', 'huyi', 'hoga', 'rahe', 'raha', 'rahi', 'bache', 'bacha', 'bachi', 'reh', 'gaye', 'gaya']);
   // verbs after which "do" means "give/do it", not the number 2
-  const DO_VERBS = makeSet(['likh', 'kar', 'hata', 'de', 'bata', 'jod', 'bhej', 'mita', 'dal', 'daal', 'rakh', 'save', 'chadha', 'jama']);
+  const DO_VERBS = makeSet(['likh', 'kar', 'hata', 'de', 'bata', 'jod', 'bhej', 'mita', 'dal', 'daal', 'rakh', 'save', 'chadha', 'charha', 'chadh', 'charh', 'jama']);
   // everyday kirana goods: never part of a customer's name
   const GOODS = makeSet(['cheeni', 'chini', 'shakkar', 'sugar', 'tel', 'oil', 'atta', 'aata', 'chawal', 'rice', 'dal', 'daal', 'doodh', 'milk', 'dahi',
     'maggi', 'biscuit', 'biskut', 'sabun', 'soap', 'chai', 'chaipatti', 'patti', 'namak', 'salt', 'masala', 'haldi', 'mirchi', 'ghee', 'bread', 'pav',
@@ -235,10 +249,27 @@
       .replace(/₹\s*/g, ' rs ')
       .replace(/(\d),(?=\d)/g, '$1')          // 1,200 -> 1200
       .replace(/(\d)\s*\/-/g, '$1')            // 340/- -> 340
+      .replace(/(\d)\.(\d)/g, '$1_$2')         // 1.5 / 2.5 stay one number (the '.' is a word break below)
       .replace(/([a-zA-Z])(\d)/g, '$1 $2').replace(/(\d)([a-zA-Z])/g, '$1 $2')
-      .replace(/\ble\s+(gaye|gaya|gayi|gae|gai|liya|liye|lia)\b/gi, 'legaye');
-    const raw = t.split(/[\s,.;:!?()"'“”‘’\-–—\/]+/).filter(Boolean);
-    return raw.map((w, i) => ({ raw: w, c: canonical(w), i }));
+      .replace(/\ble\s+(gaye|gaya|gayi|gae|gai|liya|liye|lia)\b/gi, 'legaye')
+      // "500 aa gaya" / "आ गए": money came in (a payment), not "aa" + "gaya"
+      .replace(/\baa\s+(gaya|gaye|gayi|gae|gai|gye|gya)\b/gi, 'aagaya')
+      .replace(/\bgoogle\s+pay\b/gi, 'gpay')
+      // "Got 500 from Pinky" is a payment; "Got it, Pinky 50 udhaar" is not
+      .replace(/\bgot\b(?=[^,.;!?]*\bfrom\b)/gi, 'received')
+      // "900 ka bill bana": the price of today's goods (like "900 ka saman liya")
+      .replace(/\bbill\s+(bana|banaa|banaya|bani|bna)\b/gi, 'billbana');
+    // split, remembering where a comma / full stop was: "biscuit 20, sabun 35" -> 20 is a price, not 20 sabun
+    const parts = t.split(/([\s,.;:!?()"'“”‘’\-–—\/]+)/);
+    const out = [];
+    for (let k = 0; k < parts.length; k += 2) {
+      const w = parts[k];
+      if (!w) continue;
+      const tok = { raw: w.replace(/(\d)_(\d)/g, '$1.$2'), c: canonical(w.replace(/_/g, '')), i: out.length };
+      if (/[,.;:!?।]/.test(parts[k + 1] || '')) tok.brk = true;
+      out.push(tok);
+    }
+    return out;
   }
 
   function numberValueOf(tok) {
@@ -266,6 +297,15 @@
       let nv = numberValueOf(tok);
       // "likh do" / "kar do": imperative, not the number 2
       if (nv && tok.c === 'do' && k > 0 && DO_VERBS.has(tokens[k - 1].raw)) nv = null;
+      // "ok so Rakesh ..." / "2k": 'so' and 'k' only multiply a number said just before them
+      if (!nv && tok.c === 'k' && g && g.hasNum && g.current) nv = { kind: 'mul', v: 1000 };
+      if (nv && nv.kind === 'mul' && tok.c === 'so' && !(g && g.hasNum && g.current)) nv = null;
+      // English "one fifty" = 150, "two twenty five" = 225
+      if (nv && nv.kind === 'num' && g && g.enDigit && g.current >= 1 && g.current <= 9 && EN_NUMBER_SET.has(tok.c) && nv.v >= 10 && nv.v < 100) {
+        g.current = g.current * 100 + nv.v; g.enDigit = false; g.digits += String(nv.v);
+        continue;
+      }
+      if (g) g.enDigit = false;
       // "ek" right before a non-number word inside a name span is still a number ("ek tel"), keep it
       if (!nv) { flush(k - 1); continue; }
       if (!g) g = { start: k, total: 0, current: 0, frac: 0, hasNum: false, digits: '' };
@@ -278,11 +318,14 @@
           v = v + g.frac * unit; g.frac = 0;
         }
         // two bare numbers in a row ("2 340") are separate groups
-        if (g.hasNum && g.current !== 0 && !(g.current >= 20 && v < 10 && g.current % 10 === 0)) {
+        // "pachas paanch" can be 55, but digits "90 1" or a comma between ("90, 1 kilo") never join
+        const joins = g.current >= 20 && v < 10 && g.current % 10 === 0 && !/^\d/.test(tok.raw) && !(k > 0 && tokens[k - 1].brk);
+        if (g.hasNum && g.current !== 0 && !joins) {
           flush(k - 1); g = { start: k, total: 0, current: 0, frac: 0, hasNum: false, digits: '' };
         }
         g.current += v; g.hasNum = true;
         g.digits += /^\d+$/.test(tok.raw) ? tok.raw : String(nv.v);
+        g.enDigit = EN_NUMBER_SET.has(tok.c) && nv.v >= 1 && nv.v <= 9 && g.current === v && !g.total;
         continue;
       }
       if (nv.kind === 'mul') {
@@ -494,17 +537,20 @@
         const name = nameTok && !isKeyword(nameTok.raw) && !numberValueOf(nameTok) ? displayWord(nameTok.raw, shown) : '';
         result.items.push({ qty: g.value, unit: displayWord(next.raw, shown).toLowerCase(), name });
         used.add(g);
-      } else if (g.value <= 24 && !isKeyword(next.raw) && !numberValueOf(next) && !HONORIFICS.has(next.raw) && !PARTICLES.has(next.raw) && !CONFIRM.has(next.raw) && !DENY.has(next.raw) && !isCustomerWord(next.raw) && !KW.total.has(next.raw)) {
+      } else if (g.value <= 24 && !tokens[g.end].brk && !isKeyword(next.raw) && !numberValueOf(next) && !HONORIFICS.has(next.raw) && !PARTICLES.has(next.raw) && !CONFIRM.has(next.raw) && !DENY.has(next.raw) && !isCustomerWord(next.raw) && !KW.total.has(next.raw)) {
         // "2 maggi", "ek tel": a small number before a word is a quantity; "tel 180" is a price
         result.items.push({ qty: g.value, unit: '', name: displayWord(next.raw, shown) });
         used.add(g);
       }
     }
-    let money = groups.filter((g) => !used.has(g));
+    let money = groups.filter((g) => !used.has(g) && g.value > 0);      // "0 diye" is no money
     // self-correction inside one sentence: "100 nahi, 200" keeps 200
     money = money.filter((g, i) => !(money[i + 1] && tokens.slice(g.end + 1, money[i + 1].start).some((t) => DENY.has(t.raw))));
     // an "item" that is next to a money word is really the amount ("340 rupaye")
     if (!money.length && groups.length) money = groups.filter((g) => tokens[g.end + 1] && MONEY.has(tokens[g.end + 1].raw));
+    // amounts that were negated, promised or asked about ("500 nahi diye", "200 kal degi", "500 wala kab ka hai") are not money
+    const unsaid = unsaidAmounts(tokens, money);
+    money = money.filter((g) => !unsaid.dropped.has(g));
     const nearMoney = money.filter((g) => {
       const around = tokens.slice(Math.max(0, g.start - 2), g.end + 3);
       return around.some((t) => MONEY.has(t.raw) || KW.credit.has(t.raw) || KW.payment.has(t.raw));
@@ -533,6 +579,10 @@
       result.intent = 'unknown'; result.newName = null; result.flags.newCustomer = false; result.confidence = 0.3;
     }
 
+    if (result.intent === 'reminder') {
+      const lang = originalWords(text).map(langOf).filter(Boolean);
+      if (lang.length) result.reminderLanguage = lang[lang.length - 1];     // "Tamil mein reminder bhejo"
+    }
     if (result.intent === 'add_phone') {
       result.amount = null; result.items = [];
       result.phoneCheck = validatePhone(phoneDigits);
@@ -554,8 +604,21 @@
       span.push(t.raw); spanEnd = k;
       if (span.length >= 3) break;
     }
+    // English puts the name last: "Received 700 from Verma ji", "Credit 80 to Lakshmi amma", "credit for Abdul bhai"
+    let afterPrep = false;
+    if (!span.length) {
+      const p = tokens.findIndex((t) => ['from', 'to', 'for'].includes(t.c) && tokens[t.i + 1] && !numberIdx.has(t.i + 1));
+      for (let k = p + 1; p >= 0 && k < tokens.length; k++) {
+        const t = tokens[k];
+        const stop = numberIdx.has(k) || isKeyword(t.raw) || PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || isFunctionWord(t) || GOODS.has(t.raw) || PURCHASE.has(t.raw);
+        if (stop) break;
+        if (!span.length) spanStart = k;
+        span.push(t.raw); spanEnd = k; afterPrep = true;
+        if (span.length >= 3) break;
+      }
+    }
     // only filler words (aaj, abhi, ji...) may come before a new customer's name
-    const atStart = spanStart >= 0 && tokens.slice(0, spanStart).every((t) => PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || isFunctionWord(t) || CONFIRM.has(t.raw));
+    const atStart = spanStart >= 0 && (afterPrep || tokens.slice(0, spanStart).every((t) => PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || isFunctionWord(t) || CONFIRM.has(t.raw)));
     const nextTok = tokens[spanEnd + 1];
     // later in a sentence a NEW name needs "ne"/"ko" right after it ("... aur Guddu ne 100 diye")
     const followedByMarker = !!nextTok && (opts.laterClause ? ['ne', 'ko'].includes(nextTok.c) || HONORIFICS.has(nextTok.raw) : CASE_MARKERS.includes(nextTok.c) || HONORIFICS.has(nextTok.raw) || !!numberValueOf(nextTok));
@@ -603,7 +666,104 @@
     }
     if (['credit', 'payment'].includes(result.intent) && result.amount == null && !result.flags.fullPayment) result.flags.missingAmount = true;
     result.confidence = Math.round(Math.min(conf, 1) * 100) / 100;
+    let why = null;
+    if (unsaid.dropped.size && !money.length && result.amount == null && !result.flags.fullPayment && !['undo', 'reminder', 'add_phone'].includes(result.intent)) why = unsaid.dropped.values().next().value;
+    else if (!opts.clause && ['credit', 'payment'].includes(result.intent) && result.amount == null && !result.flags.fullPayment && tokens.some((t) => NEGATION.has(t.raw))) why = 'negated';   // "paise nahi diye"
+    else if (!opts.clause && ['credit', 'payment'].includes(result.intent)) why = notAnEntry(tokens, result);
+    if (why) {
+      // money was mentioned but nothing happened: keep what was heard, save nothing, no card
+      result.spokenAmount = unsaid.dropped.size ? unsaid.dropped.keys().next().value.value : result.amount;
+      result.intent = 'unknown'; result.amount = null; result.confidence = 0.3; result.notEntry = why;
+      result.flags = Object.assign({}, result.flags, { notEntry: why, missingAmount: false });
+    } else if (['credit', 'payment'].includes(result.intent) && (unsaid.caution || /\?/.test(text))) {
+      // a real entry said next to a no / promise / question: show the card, never auto-save
+      result.confidence = Math.min(result.confidence, 0.6); result.flags.caution = true;
+    }
     return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7a. Money that was SAID but not GIVEN (invariants 2 and 4)
+  //     "500 nahi diye", "kal denge", "mat likhna", "95 na?", "tel 160 ka hai", "dukaan ka kiraya"
+  //     Returns a reason, or null when the sentence really is an entry.
+  // ---------------------------------------------------------------------------
+  // Sets compare by spelling skeleton, so Devanagari (नहीं, देंगे, कितना, बिजली) matches its Roman twin
+  const NEGATION = makeSet(['nahi', 'nahin', 'nai', 'nhi', 'mat', 'not', 'didn', 'dont', 'never', 'galat', 'wrong', 'नहीं', 'नही', 'मत', 'गलत']);
+  const FUTURE = makeSet(['denge', 'dega', 'degi', 'dengi', 'dunga', 'dungi', 'doonga', 'doongi', 'dene', 'chukayenge', 'chukayega', 'chukayegi', 'chukaenge', 'chukaega',
+    'bhejenge', 'bhejega', 'bhejegi', 'lautayenge', 'lautaega', 'karenge', 'karega', 'karegi', 'will', 'gonna', 'shall', 'lenge', 'lega', 'legi', 'jayega', 'jaega',
+    'देंगे', 'देगा', 'देगी', 'देंगी', 'दूंगा', 'दूँगा', 'दूंगी', 'देने', 'चुकाएंगे', 'भेजेंगे', 'भेजेगा', 'भेजेगी', 'करेंगे', 'करेगा', 'करेगी']);
+  const QUESTION = makeSet(['kitna', 'kitne', 'kitni', 'kab', 'kaun', 'kisne', 'kisko', 'kiska', 'kiski', 'kiske', 'kya', 'kyun', 'kyon', 'kaise', 'how', 'when', 'what', 'which', 'whom',
+    'कितना', 'कितने', 'कितनी', 'कब', 'कौन', 'किसने', 'किसका', 'क्या', 'क्यों', 'कैसे']);
+  // a finished act of giving / taking: after one of these the amount is real even if a question or promise follows
+  const COMPLETED = makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'mile', 'mila', 'chukaye', 'chukaya', 'bheje', 'bheja', 'paid', 'gave', 'received', 'sent', 'returned', 'repaid',
+    'deposited', 'aagaya', 'aaya', 'aaye', 'liya', 'liye', 'legaye', 'took', 'borrowed', 'bought', 'kharida', 'kharidi', 'bhara', 'bhare', 'kiye', 'kiya', 'likho', 'likh']);
+  const RATE = makeSet(['rate', 'bhav', 'bhaav', 'daam', 'price', 'kimat', 'keemat', 'mrp', 'रेट', 'भाव', 'दाम', 'कीमत']);
+  // the shop's own money: sales, rent, bills, suppliers. Not a customer's khata.
+  const SHOP_MONEY = makeSet(['bikri', 'bikree', 'sale', 'sales', 'galla', 'kamai', 'kiraya', 'kiraaya', 'rent', 'bijli', 'electricity', 'supplier', 'salary', 'tankha', 'tankhwah', 'mujhe', 'dukaan', 'dukan', 'shop',
+    'बिक्री', 'गल्ला', 'कमाई', 'किराया', 'बिजली', 'सप्लायर', 'सैलरी', 'तनख्वाह', 'मुझे', 'दुकान']);
+
+  // any future verb, not a word list: bhejengi, chukayegi, bhejenge, karunga (भेजेंगी, चुकाएगी translit the same way)
+  const isFutureVerb = (t) => t.c.length >= 5 && /(enge|engi|egi|ega|unga|ungi|onga)$/.test(t.c) && !numberValueOf(t);
+  // English "when/what/how" in mid-sentence is a connector ("paid 500 when she came"); a question only at a clause start
+  const EN_Q = ['how', 'when', 'what', 'which', 'whom'].map(canonical);
+  function isQuestionWord(tokens, k) {
+    const t = tokens[k];
+    if (!QUESTION.has(t.raw)) return false;
+    if (!EN_Q.includes(t.c)) return true;
+    return k === 0 || !!tokens[k - 1].brk;
+  }
+  // Which spoken amounts were NOT given? Looks only at the words right next to each amount, so
+  // "Pinky ne 500 diye, baaki kal denge" keeps 500 (with caution) while "500 kal denge" drops it.
+  function unsaidAmounts(tokens, money) {
+    const dropped = new Map();
+    let caution = false;
+    const brkIn = (a, b) => tokens.slice(Math.max(0, a), b).some((t) => t.brk);
+    const has = (a, b, set) => tokens.slice(Math.max(0, a), b).some((t) => set.has(t.raw));
+    const strongCr = (a, b) => tokens.slice(a, b).some((t) => ['udhar', 'udhari', 'credit', 'khata', 'khate', 'likho', 'legaye'].includes(t.c));
+    for (let k = 0; k < tokens.length; k++) {
+      const t = tokens[k];
+      const neg = NEGATION.has(t.raw), fut = FUTURE.has(t.raw) || isFutureVerb(t) || t.c === 'agar' || t.c === 'if', q = isQuestionWord(tokens, k);
+      if (!neg && !fut && !q) continue;
+      let hit = false;
+      for (const g of money) {
+        if (dropped.has(g)) continue;
+        if (g.end < k) {
+          const gap = tokens.slice(g.end + 1, k);
+          if (money.some((h) => h !== g && h.start > g.end && h.start < k)) continue;     // another amount is closer
+          if (neg && gap.length <= 3 && !brkIn(g.end, k) && !has(g.end + 1, k, COMPLETED) &&
+              !money.some((h) => h.start > k && h.start <= k + 3)) { dropped.set(g, 'negated'); hit = true; }      // "500 nahi, 300" is a correction
+          else if (fut && gap.length <= 3 && !brkIn(g.end, k) && !has(g.end + 1, k, COMPLETED) && !strongCr(g.end + 1, k)) { dropped.set(g, 'future'); hit = true; }
+          else if (q && !has(g.end + 1, k, COMPLETED) && !(brkIn(g.end, k) && (has(g.end + 1, k, KW.credit) || has(g.end + 1, k, KW.payment) || has(g.start - 2, g.start, COMPLETED)))) { dropped.set(g, 'question'); hit = true; }
+        } else if (g.start > k) {
+          if (q) { dropped.set(g, 'question'); hit = true; }                                    // "kya ... 500 diye", "kitna hai, 95 na"
+          else if (fut && g.start - k <= 3 && !brkIn(k, g.start)) { dropped.set(g, 'future'); hit = true; }   // "will pay 500"
+        }
+      }
+      if (!hit) caution = true;       // a no / promise / question elsewhere in the sentence
+    }
+    if (dropped.size) caution = true;
+    return { dropped, caution };
+  }
+
+  // Whole-sentence talk that is never a customer's entry (top level only, not per clause).
+  function notAnEntry(tokens, r) {
+    const cs = tokens.map((t) => t.c);
+    const strongCredit = cs.some((c) => ['udhar', 'udhari', 'credit', 'khata', 'khate', 'likho', 'legaye'].includes(c));
+    const txWord = tokens.some((t) => KW.credit.has(t.raw) || KW.payment.has(t.raw));
+    // "agar Abdul bhai 300 de de toh hisaab clear": only a condition
+    if (cs.includes('agar') || tokens.some((t) => t.raw === 'अगर')) return 'conditional';
+    // "woh pehle hi likha hai", "already added": an entry that already exists
+    if (cs.includes('already')) return 'alreadyWritten';
+    for (let k = 0; k + 1 < cs.length; k++) {
+      if (['pehle', 'pahle'].includes(cs[k]) && cs[k + 1] === 'hi') return 'alreadyWritten';
+      if (['likha', 'likhe', 'likhi'].includes(cs[k]) && ['hai', 'tha', 'hua', 'hain', 'he', 'the'].includes(cs[k + 1])) return 'alreadyWritten';
+    }
+    // "cheeni ka rate 45", "tel 160 ka hai": a price, not a sale
+    if (tokens.some((t) => RATE.has(t.raw)) && !strongCredit) return 'price';
+    const named = r.customer || r.flags.ambiguous;
+    if (!named && tokens.some((t) => SHOP_MONEY.has(t.raw))) return 'shopMoney';
+    if (!named && !r.newName && !txWord && tokens.some((t) => GOODS.has(t.raw))) return 'price';
+    return null;
   }
 
   // ---------------------------------------------------------------------------
@@ -612,7 +772,7 @@
   //     "Pinky 50 udhaar, Abdul ne 100 diye"     -> two customers
   // ---------------------------------------------------------------------------
   function isTxKeyword(tok) { return KW.credit.has(tok.raw) || KW.payment.has(tok.raw) || PURCHASE_VERB.has(tok.raw); }
-  const PURCHASE_VERB = makeSet(['kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'bought', 'purchased']);
+  const PURCHASE_VERB = makeSet(['billbana', 'kharidi', 'kharida', 'kharide', 'khareedi', 'khareeda', 'khareede', 'bought', 'purchased']);
   const STRONG_CREDIT = ['udhar', 'udhari', 'credit', 'khata', 'khate', 'likho', 'likh'];
   function splitClauses(tokens) {
     const clauses = [];
@@ -637,6 +797,9 @@
       while (k + 1 < tokens.length) {
         const nx = tokens[k + 1];
         const isDoVerb = nx.c === 'do' && DO_VERBS.has(tokens[k].raw);
+        // "200 diye | baaki udhaar": a credit word after a payment word starts a new clause
+        const kind = (tok) => KW.payment.has(tok.raw) && !KW.credit.has(tok.raw) ? 'p' : KW.credit.has(tok.raw) && !KW.payment.has(tok.raw) ? 'c' : '';
+        if (isTxKeyword(nx) && kind(nx) && kind(tokens[k]) && kind(nx) !== kind(tokens[k])) break;
         if (isTxKeyword(nx) || PARTICLES.has(nx.raw) || isDoVerb || MONEY.has(nx.raw) || ['kiye', 'kiya', 'kar', 'diye', 'diya', 'hai', 'ho', 'gaya', 'gaye'].includes(nx.c)) { cur.push(nx); k++; }
         else break;
       }
@@ -649,17 +812,114 @@
     return clauses;
   }
 
+  // "1000 diye, nahi nahi 100 diye" / "400 udhaar, sorry 450" / "80 udhaar, ek minute, 90 kar do":
+  // the owner corrected himself. Keep the name, drop the first amount, keep the verb.
+  const CORRECTION = makeSet(['nahi', 'nahin', 'nai', 'nhi', 'no', 'galat', 'wrong', 'sorry', 'matlab', 'yani', 'yaani', 'mean', 'actually', 'correction', 'minute', 'ruko',
+    'नहीं', 'नही', 'गलत', 'सॉरी', 'सारी', 'मतलब', 'यानी', 'मिनट', 'रुको']);
+  const CORRECTION_FILLER = makeSet(['arre', 'are', 'ek', 'one', '1', 'i', 'mera', 'oh', 'ok', 'acha', 'accha', 'अरे', 'एक', 'अच्छा']);
+  function applyCorrection(tokens) {
+    const groups = numberGroups(tokens);
+    for (let m = 0; m < tokens.length; m++) {
+      if (!CORRECTION.has(tokens[m].raw)) continue;
+      // grow the run of correction words: "arre nahi nahi", "ek minute"
+      let rs = m, re = m;
+      while (rs > 0 && (CORRECTION.has(tokens[rs - 1].raw) || CORRECTION_FILLER.has(tokens[rs - 1].raw))) rs--;
+      while (re + 1 < tokens.length && (CORRECTION.has(tokens[re + 1].raw) || CORRECTION_FILLER.has(tokens[re + 1].raw)) && !numberValueOf(tokens[re + 1])) re++;
+      const A = groups.filter((g) => g.end < rs).pop();
+      const B = groups.find((g) => g.start > re);
+      if (!A || !B) { m = re; continue; }
+      const between = tokens.slice(A.end + 1, rs);
+      const gap = tokens.slice(re + 1, B.start);
+      // only verbs/particles between: never jump over another customer's name
+      if (between.length > 3 || !between.every((t) => isKeyword(t.raw) || PARTICLES.has(t.raw) || t.c === 'do')) { m = re; continue; }
+      if (gap.length > 2 || !gap.every((t) => PARTICLES.has(t.raw) || CORRECTION_FILLER.has(t.raw))) { m = re; continue; }
+      const after = tokens.slice(B.start);
+      const verb = after.some(isTxKeyword) ? [] : between;
+      return tokens.slice(0, A.start).concat(after, verb);
+    }
+    return null;
+  }
+
+  // "Pinky 30, Abdul bhai 40, Joshi kaka 50 udhaar" / "Rakesh aur Mohan dono ko 100 100 udhaar":
+  // one verb shared by several KNOWN customers, each with their own amount. Never guesses: every
+  // amount must sit next to a known name, and a card always asks before saving.
+  const BOTH = makeSet(['dono', 'donon', 'tino', 'teeno', 'teenon', 'both', 'sabko', 'दोनों', 'दोनो', 'तीनों']);
+  function listEntries(tokens, whole, customers) {
+    if (!customers.length || tokens.filter(isTxKeyword).length > 1) return null;
+    const groups = numberGroups(tokens);
+    const both = tokens.findIndex((t) => BOTH.has(t.raw));
+    if (groups.length < 2 && both < 0) return null;
+    const nameOf = (words) => {
+      const w = words.filter((t) => !PARTICLES.has(t.raw) && !HONORIFICS.has(t.raw) && !isKeyword(t.raw) && !isFunctionWord(t) && !CONFIRM.has(t.raw)).map((t) => t.raw);
+      if (!w.length || w.length > 3) return null;
+      const m = matchCustomer(w, customers);
+      return m.best ? m.best.customer : null;
+    };
+    const pairs = [];
+    if (both > 0) {
+      // names joined by "aur", then the amounts in the same order
+      const names = [];
+      let cur = [];
+      for (const t of tokens.slice(0, both)) {
+        if (['aur', 'and', 'or', 'va'].includes(t.c)) { names.push(cur); cur = []; } else cur.push(t);
+      }
+      names.push(cur);
+      const amounts = groups.filter((g) => g.start > both);
+      // "dono ko 100 udhaar": the same amount for each; "dono ko 100 100": one each, in order
+      if (names.length < 2 || !(amounts.length === names.length || amounts.length === 1)) return null;
+      for (let i = 0; i < names.length; i++) { const c = nameOf(names[i]); if (!c) return null; pairs.push([c, amounts[amounts.length === 1 ? 0 : i].value]); }
+    } else {
+      let from = 0;
+      for (const g of groups) {
+        const c = nameOf(tokens.slice(from, g.start));
+        if (!c) return null;
+        pairs.push([c, g.value]); from = g.end + 1;
+      }
+    }
+    if (new Set(pairs.map((p) => p[0].id)).size !== pairs.length) return null;
+    const intent = whole.intent;
+    const tx = pairs.map(([c, amount]) => ({ intent, amount, items: [], breakdown: undefined, customer: { id: c.id, name: c.display_name || c.english_name, score: 1 }, newName: null, candidates: [], flags: { listed: true }, cashForPurchase: false }));
+    return Object.assign({}, whole, {
+      intent: 'multi', transactions: tx, purchaseTotal: null, mismatch: null, sameCustomer: false, customer: null, newName: null, candidates: [], amount: null,
+      breakdown: undefined, flags: Object.assign({}, whole.flags, { multi: true, summed: false, newCustomer: false, ambiguous: false }), confidence: 0.8
+    });
+  }
+
   function parse(text, opts) {
     opts = opts || {};
     const tokens = tokenize(text);
+    // "Pinky ne nahi, Abdul bhai ne 500 diye": the first name was taken back; use the next one (card)
+    const negAt = tokens.findIndex((t) => NEGATION.has(t.raw));
+    if (negAt > 0 && negAt <= 4 && tokens[negAt + 1] && !tokens.slice(0, negAt).some((t) => numberValueOf(t) || isTxKeyword(t)) &&
+        !isKeyword(tokens[negAt + 1].raw) && !numberValueOf(tokens[negAt + 1]) && numberGroups(tokens).some((g) => g.start > negAt + 1)) {
+      const r = parse(tokens.slice(negAt + 1).map((t) => t.raw).join(' '), Object.assign({}, opts, { sourceText: opts.sourceText || text }));
+      r.text = String(text); r.confidence = Math.min(r.confidence, 0.6);
+      r.flags = Object.assign({}, r.flags, { corrected: true, caution: true });
+      return r;
+    }
+    const fixed = applyCorrection(tokens);
+    if (fixed) {
+      const r = parse(fixed.map((t) => t.raw).join(' '), Object.assign({}, opts, { sourceText: opts.sourceText || text }));
+      r.text = String(text); r.flags = Object.assign({}, r.flags, { corrected: true });
+      return r;
+    }
     const whole = parseOne(text, opts);
+    if (['credit', 'payment'].includes(whole.intent)) {
+      const list = listEntries(tokens, whole, opts.customers || []);
+      if (list) return list;
+      // "Verma ji aur Chintu dono ko 100": could not split it safely, so never auto-save one name only;
+      // "500 udhaar, sorry Pinky ka": a correction word we could not apply
+      if (tokens.some((t) => BOTH.has(t.raw) || CORRECTION.has(t.raw))) {
+        whole.confidence = Math.min(whole.confidence, 0.6); whole.flags.caution = true;
+      }
+    }
     const kwCount = tokens.filter(isTxKeyword).length;
     if (kwCount < 2 || !['credit', 'payment'].includes(whole.intent)) return whole;
     const clauseToks = splitClauses(tokens);
     const clauses = clauseToks.map((c) => c.map((t) => t.raw).join(' '));
     if (clauses.length < 2) return whole;
     const parts = clauses.map((c, i) => {
-      const r = parseOne(c, Object.assign({}, opts, { sourceText: text, laterClause: i > 0 }));
+      const r = parseOne(c, Object.assign({}, opts, { sourceText: opts.sourceText || text, laterClause: i > 0, clause: true }));
       if (i > 0 && r.newName && !(r.newNameAtStart && r.newNameMarked)) { r.newName = null; r.flags = Object.assign({}, r.flags, { newCustomer: false }); }
       const ct = clauseToks[i];
       // "500 ka saman kharida": the price of today's goods, not a payment and not yet credit
@@ -703,6 +963,10 @@
     const allItems = parts.reduce((a, p) => a.concat(p.items || []), []);
     const cr = tx.find((p) => p.intent === 'credit' && !(p.items && p.items.length));
     if (cr && allItems.length) cr.items = allItems;
+    // "200 diye, baaki udhaar" with no total: the 200 is real, the rest is unknown. Show a card, never auto-save.
+    if (!purchase && tx.length === 1 && parts.some((p) => p.restIsCredit) && tx[0].intent === 'payment') {
+      return Object.assign(whole, { intent: 'payment', amount: tx[0].amount, confidence: Math.min(whole.confidence, 0.6), flags: Object.assign({}, whole.flags, { restUnknown: true, caution: true }) });
+    }
     if (tx.length < 2 && !purchase) return whole;
     if (!tx.length) return whole;
     // a clause that names nobody belongs to the previous clause's customer
@@ -781,7 +1045,9 @@
     // language: "English mein baat karo", "switch to Hindi", "भाषा हिंदी करो"
     const langs = words.map(langOf).filter(Boolean);
     const cue = tokens.some((t) => LANG_CUES.has(t.raw)) || words.some((w) => ['भाषा', 'में', 'मे', 'बोलो', 'बात', 'करो', 'बदलो'].includes(w));
-    if (langs.length && !hasAmount && (cue || words.length <= 2) && words.length <= 9) return { cmd: 'set_language', language: langs[langs.length - 1] };
+    // "Lakshmi amma ko Tamil mein reminder bhejo": the language is for the reminder, not the app
+    const isReminder = tokens.some((t) => KW.reminder.has(t.raw) || MSG_WORDS.has(t.raw));
+    if (langs.length && !hasAmount && !isReminder && (cue || words.length <= 2) && words.length <= 9) return { cmd: 'set_language', language: langs[langs.length - 1] };
     // shop name: "dukaan ka naam Sharma Store rakho", "change shop name to Sharma Store"
     let m = raw.match(/(?:dukaan|dukan|dukkan|दुकान|shop)\s*(?:ka|की|का|ki)?\s*(?:naam|name|नाम)\s*(?:hai|है|is|to|ko|को)?\s*(.+)$/i)
       || raw.match(/(?:change|set|rename)\s+(?:the\s+|my\s+)?shop(?:'s)?\s+name\s+(?:to|as)?\s*(.+)$/i);

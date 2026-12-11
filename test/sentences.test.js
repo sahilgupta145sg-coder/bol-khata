@@ -118,3 +118,63 @@ test('near names never land on the wrong khata', () => {
   const m = P.parse('रमेश यादव ने 400 का सामान लिया, 150 दिए', { customers });
   assert.ok(m.transactions.every((x) => !x.customer), 'never Rakesh Sharma');
 });
+
+// voice-qa fixes 2026-12-09: the guard against money that was said but not given must not swallow real entries
+const auto = (r) => ['credit', 'payment'].includes(r.intent) && !!r.customer && r.amount != null && r.confidence >= 0.85 && !r.flags.ambiguous;
+test('real entries survive the "not an entry" guard', () => {
+  const keep = [
+    ['Verma ji 500 udhaar likh do na', 'credit', 500],            // tag "na" is not a no
+    ['Pinky 200 udhaar le gayi, kal degi', 'credit', 200],        // the promise is about paying later; the udhaar is real
+    ['पिंकी 200 उधार ले गई, कल देगी', 'credit', 200],
+    ['Verma ji mat bhoolna 500 udhaar', 'credit', 500],            // "mat" with an amount after it
+    ['Pinki ne 50 GPay kiye', 'payment', 50],
+    ['Verma ji ne 2.5k diye', 'payment', 2500],
+    ['Pinky do so udhaar', 'credit', 200]                          // "so" after a number is sau
+  ];
+  for (const [text, intent, amount] of keep) {
+    const r = P.parse(text, { customers });
+    assert.strictEqual(r.intent, intent, text);
+    assert.strictEqual(r.amount, amount, text);
+  }
+});
+
+test('an entry followed by a question, or with a question mark, shows a card and never auto-saves', () => {
+  for (const text of ['Verma ji ne 500 diye, ab kitna baaki hai', 'Verma ji ne 500 diye?']) {
+    const r = P.parse(text, { customers });
+    assert.strictEqual(r.intent, 'payment', text);
+    assert.strictEqual(r.amount, 500, text);
+    assert.ok(!auto(r), text + ' must not auto-save');
+  }
+});
+
+test('said-but-not-given money is never an entry, and the reason is kept for the card', () => {
+  const none = [
+    ['Verma ji will pay 500 tomorrow', 'future'], ['Verma ji ne 500 nahi diye', 'negated'], ['वर्मा जी ने 500 नहीं दिए', 'negated'],
+    ['पिंकी कल 200 देगी', 'future'], ['Verma ji 500 udhaar mat likhna', 'negated'], ['kya Verma ji ne 500 diye?', 'question'],
+    ['dukaan ka kiraya 8000 diya', 'shopMoney'], ['tel 160 ka hai', 'price'], ['Verma ji ka 500 likha hai', 'alreadyWritten']
+  ];
+  for (const [text, why] of none) {
+    const r = P.parse(text, { customers });
+    assert.ok(!['credit', 'payment', 'multi'].includes(r.intent), text + ' -> ' + r.intent);
+    assert.strictEqual(r.flags.notEntry, why, text);
+  }
+});
+
+test('several known customers with one shared verb: one line each, always a card', () => {
+  const r = P.parse('Verma ji 500 Pinky 200 udhaar', { customers });
+  assert.strictEqual(r.intent, 'multi');
+  assert.deepStrictEqual(ledgerEffect(r), { 'Verma ji': 500, 'Pinky': 200 });
+  assert.ok(r.confidence < 0.85);
+  // an unknown name in the list: no guessing
+  const u = P.parse('Verma ji 500 Chintu 200 udhaar', { customers });
+  assert.ok(!(u.transactions || []).some((x) => x.flags.listed), 'not split by name');
+  assert.ok(!auto(u), 'never auto-saves');
+});
+
+test('a reminder in another language stays a reminder and remembers the language', () => {
+  assert.strictEqual(P.parseCommand('Lakshmi amma ko Tamil mein reminder bhejo'), null);
+  const r = P.parse('Lakshmi amma ko Tamil mein reminder bhejo', { customers });
+  assert.strictEqual(r.intent, 'reminder');
+  assert.strictEqual(r.reminderLanguage, 'ta');
+  assert.deepStrictEqual(P.parseCommand('Tamil mein bolo'), { cmd: 'set_language', language: 'ta' });
+});
