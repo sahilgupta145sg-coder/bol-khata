@@ -327,7 +327,7 @@ function validatePlan(plan, ctx) {
     return o;
   });
 
-  const list = Array.isArray(plan && plan.actions) ? plan.actions.slice(0, MAX_ACTIONS) : [];
+  const list = (Array.isArray(plan && plan.actions) ? plan.actions.slice(0, MAX_ACTIONS) : []).map((a) => cashSaleGuard(a, text, T));
   list.forEach((a, i) => {
     const reasons = [];
     const act = { i, type: a && typeof a.type === 'string' ? a.type : 'unknown', spoken: str(a && a.spoken, 300) };
@@ -347,6 +347,7 @@ function validatePlan(plan, ctx) {
         if (Math.abs(paid + credit - total) > 0.01) { reasons.push('sale_mismatch'); return done('rejected'); }
         if (credit > 0 && !act.customer) { reasons.push('no_customer'); return done('rejected'); }
         Object.assign(act, { total, paid, credit, items: items(a.items) });
+        if (a.converted_from) act.converted_from = a.converted_from;
         // saves without a tap only when the money was said as it is: every amount literally, or the
         // unpaid rest of a total and a payment that were both said ("1000 ka saman, 400 diye, rest")
         const L = (v) => T.isLiteral(v);
@@ -462,6 +463,21 @@ function validatePlan(plan, ctx) {
   });
   return out;
 }
+// Sahil's rule: goods paid for on the spot are ONE sale {total, paid, credit 0}; the old balance does
+// not move. A "payment" whose amount is a spoken purchase amount, with no words about old dues, is
+// turned into that sale.
+const PURCHASE_WORDS = /(^|[^\p{L}])(saman|samaan|maal|kharid\w*|bought|purchas\w*|goods|items?|सामान|माल|खरीद\S*|सामान|सामग्री)([^\p{L}]|$)/iu;
+const OLD_DUES_WORDS = /(^|[^\p{L}])(purana|purane|purani|pichla|pichle|pichli|old|dues|previous|baaki chukaya|chukaya|chukaye|chuka|jama|पुराना|पुराने|पुरानी|पिछला|पिछले|पिछली|चुकाया|चुकाए|जमा|बकाया|जुना|जुने|जुनी|मागील)([^\p{L}]|$)/iu;
+function cashSaleGuard(a, text, T) {
+  if (!a || a.type !== 'ledger.payment' || OLD_DUES_WORDS.test(text)) return a;
+  const amount = num(a.amount);
+  if (amount == null || !T.isLiteral(amount)) return a;
+  const t = asciiDigits(text);
+  const priced = new RegExp('(^|\\D)' + String(amount) + '\\s*(rs\\.?|rupaye|rupees|रुपये|₹)?\\s*(ka|ki|ke|का|की|के|of|worth)(\\s|$)', 'i').test(t);
+  if (!priced && !PURCHASE_WORDS.test(text)) return a;
+  return { type: 'ledger.sale', customer: a.customer, total: amount, paid: amount, credit: 0, items: [], spoken: a.spoken, converted_from: 'ledger.payment' };
+}
+
 // a phone number spoken as words ("nau aath saat...") read by the rules parser
 function phoneSaid(text, phone) {
   try { const r = P.parse(text, {}); return !!(r && r.phone && String(r.phone).slice(-10) === String(phone).slice(-10)); } catch (e) { return false; }
@@ -471,12 +487,12 @@ function phoneSaid(text, phone) {
 // 6. Statements (30-day per customer), reminders and supplier orders: text + WhatsApp/UPI links
 // ---------------------------------------------------------------------------------------------
 const T_STATEMENT = {
-  hi: { hello: 'नमस्ते {name}', head: '{shop} — पिछले {days} दिन का हिसाब:', before: 'पहले का बाकी', credit: 'उधार', paid: 'जमा', due: 'कुल बाकी', upi: 'UPI से भेजें', none: 'इन दिनों में कोई एंट्री नहीं।', thanks: 'धन्यवाद 🙏' },
-  en: { hello: 'Hello {name}', head: '{shop} — your last {days} days:', before: 'Earlier balance', credit: 'credit', paid: 'paid', due: 'Total due', upi: 'Pay by UPI', none: 'No entries in these days.', thanks: 'Thank you 🙏' },
-  mr: { hello: 'नमस्कार {name}', head: '{shop} — मागील {days} दिवसांचा हिशोब:', before: 'आधीची बाकी', credit: 'उधार', paid: 'जमा', due: 'एकूण बाकी', upi: 'UPI ने पाठवा', none: 'या दिवसांत एकही नोंद नाही.', thanks: 'धन्यवाद 🙏' },
-  ta: { hello: 'வணக்கம் {name}', head: '{shop} — கடந்த {days} நாள் கணக்கு:', before: 'முந்தைய பாக்கி', credit: 'கடன்', paid: 'வரவு', due: 'மொத்த பாக்கி', upi: 'UPI மூலம் அனுப்பவும்', none: 'இந்த நாட்களில் பதிவு இல்லை.', thanks: 'நன்றி 🙏' },
-  bn: { hello: 'নমস্কার {name}', head: '{shop} — গত {days} দিনের হিসাব:', before: 'আগের বাকি', credit: 'ধার', paid: 'জমা', due: 'মোট বাকি', upi: 'UPI-তে পাঠান', none: 'এই দিনগুলিতে কোনো হিসাব নেই।', thanks: 'ধন্যবাদ 🙏' },
-  gu: { hello: 'નમસ્તે {name}', head: '{shop} — છેલ્લા {days} દિવસનો હિસાબ:', before: 'અગાઉનું બાકી', credit: 'ઉધાર', paid: 'જમા', due: 'કુલ બાકી', upi: 'UPI થી મોકલો', none: 'આ દિવસોમાં કોઈ નોંધ નથી.', thanks: 'આભાર 🙏' }
+  hi: { hello: 'नमस्ते {name}', head: '{shop} — पिछले {days} दिन का हिसाब:', before: 'पहले का बाकी', credit: 'उधार', paid: 'जमा', cash: 'नकद', due: 'कुल बाकी', upi: 'UPI से भेजें', none: 'इन दिनों में कोई एंट्री नहीं।', thanks: 'धन्यवाद 🙏' },
+  en: { hello: 'Hello {name}', head: '{shop} — your last {days} days:', before: 'Earlier balance', credit: 'credit', paid: 'paid', cash: 'cash purchase', due: 'Total due', upi: 'Pay by UPI', none: 'No entries in these days.', thanks: 'Thank you 🙏' },
+  mr: { hello: 'नमस्कार {name}', head: '{shop} — मागील {days} दिवसांचा हिशोब:', before: 'आधीची बाकी', credit: 'उधार', paid: 'जमा', cash: 'रोख', due: 'एकूण बाकी', upi: 'UPI ने पाठवा', none: 'या दिवसांत एकही नोंद नाही.', thanks: 'धन्यवाद 🙏' },
+  ta: { hello: 'வணக்கம் {name}', head: '{shop} — கடந்த {days} நாள் கணக்கு:', before: 'முந்தைய பாக்கி', credit: 'கடன்', paid: 'வரவு', cash: 'ரொக்கம்', due: 'மொத்த பாக்கி', upi: 'UPI மூலம் அனுப்பவும்', none: 'இந்த நாட்களில் பதிவு இல்லை.', thanks: 'நன்றி 🙏' },
+  bn: { hello: 'নমস্কার {name}', head: '{shop} — গত {days} দিনের হিসাব:', before: 'আগের বাকি', credit: 'ধার', paid: 'জমা', cash: 'নগদ', due: 'মোট বাকি', upi: 'UPI-তে পাঠান', none: 'এই দিনগুলিতে কোনো হিসাব নেই।', thanks: 'ধন্যবাদ 🙏' },
+  gu: { hello: 'નમસ્તે {name}', head: '{shop} — છેલ્લા {days} દિવસનો હિસાબ:', before: 'અગાઉનું બાકી', credit: 'ઉધાર', paid: 'જમા', cash: 'રોકડ', due: 'કુલ બાકી', upi: 'UPI થી મોકલો', none: 'આ દિવસોમાં કોઈ નોંધ નથી.', thanks: 'આભાર 🙏' }
 };
 const T_ORDER = {
   hi: { head: 'नमस्ते{name}, {shop} के लिए यह सामान भेज दीजिए:', thanks: 'धन्यवाद' },
@@ -501,7 +517,7 @@ function buildStatement({ customer, entries, shop, lang, days = 30, now = Date.n
   shop = shop || {};
   const from = dayKey(now - days * DAY_MS);
   const mine = (entries || []).filter((e) => e && e.status !== 'deleted' && e.customer_id === customer.id).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
-  const signed = (e) => (e.intent === 'credit' ? e.amount : -e.amount);
+  const signed = (e) => (e.intent === 'credit' ? e.amount : e.intent === 'payment' ? -e.amount : 0);
   const before = mine.filter((e) => dayKey(e.created_at) < from).reduce((a, e) => a + signed(e), 0);
   const inWin = mine.filter((e) => dayKey(e.created_at) >= from);
   const due = Math.round((before + inWin.reduce((a, e) => a + signed(e), 0)) * 100) / 100;
@@ -511,7 +527,8 @@ function buildStatement({ customer, entries, shop, lang, days = 30, now = Date.n
     if (Math.abs(before) > 0.001) lines.push(t.before + ': ' + rupees(before));
     for (const e of inWin) {
       const it = (e.items || []).map((x) => x && x.name).filter(Boolean).slice(0, 3).join(', ');
-      lines.push(shortDate(e.created_at) + ' — ' + (e.intent === 'credit' ? t.credit : t.paid) + ' ' + rupees(e.amount) + (it ? ' (' + it + ')' : ''));
+      const kind = e.intent === 'credit' ? t.credit : e.intent === 'cash_sale' ? t.cash : t.paid;
+      lines.push(shortDate(e.created_at) + ' — ' + kind + ' ' + rupees(e.amount) + (it ? ' (' + it + ')' : ''));
     }
     if (!inWin.length) lines.push(t.none);
     lines.push(t.due + ': ' + rupees(due));
@@ -605,6 +622,11 @@ async function execute(actions, ctx) {
             if (!ok(r)) { results.push(Object.assign({ i }, err(r))); continue; }
             res.entry_id = r.json.entry.id;
             if (cidv) sales.set(cidv, res.entry_id);
+          } else if (a.paid > 0 && cidv) {
+            // paid in full on the spot: kept in the customer's history as a cash sale, balance unchanged
+            const r = await ctx.api('POST', '/api/entries', { client_id: ctx.cid(i), customer_id: cidv, intent: 'cash_sale', amount: a.paid, items: itemsForLedger(a.items), transcript: ctx.utterance, confidence: 0.95 });
+            if (!ok(r)) { results.push(Object.assign({ i }, err(r))); continue; }
+            res.cash_entry_id = r.json.entry.id;
           }
           // invariant: stock never writes the ledger; the ledger sale moves stock (linked) when stock is on
           if (ctx.stock && ctx.stock.on && !explicitOut && (a.items || []).some((it) => it.qty != null)) {

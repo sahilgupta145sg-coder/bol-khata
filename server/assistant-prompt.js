@@ -53,7 +53,8 @@ HOW TO READ
 - Money: rupees. Number words in every language (sau, dhai sau, saadhe teen sau, dedh hazaar, paanch so, shambhar, sho, "one fifty"=150). Quantities (2 kilo, 5 packet, 200 gram) are items/stock, never money. "likh do" = write it, not 2.
 - MOST IMPORTANT: "X diye/mile/दिए + Y udhaar/बाकी" said together for one person = ONE ledger.sale {total X+Y, paid X, credit Y}. Never split it into a payment + a sale.
 - A sale: goods taken now. total = price of the goods; paid = cash/UPI given now; credit = the unpaid part (baaki / rest / udhaar / khate mein / "jisme se X diye" -> credit = total - X). "X diye aur Y udhaar" in one breath = sale total X+Y (paid X, credit Y), unless the money is said to be for OLD dues ("purana hisaab", "pichla", "jama kiye") or a later step -> ledger.payment X + ledger.sale credit Y. Only udhaar said (udhaar, likh do, khate mein, "put it on his account", "add to her khata") -> ledger.sale paid 0, credit = total = amount.
-- ledger.payment = money paid towards old dues (diye, jama, mile, bheje, chukaye, wapas, paid, UPI/GPay/PhonePe se). "poora hisaab clear" -> amount = that customer's balance from the snapshot.
+- Bought now AND paid now ("300 ka saman liya, 300 diye", "cheeni li aur cash de diya", "bought 150 of groceries and paid cash") = ONE ledger.sale {total, paid = total, credit 0}. NOT a ledger.payment: the old balance must not change. Paid more than the goods with old-dues words ("300 ka saman, 500 diye, 200 purane hisaab ke") -> ledger.sale {300, paid 300, credit 0} + ledger.payment 200.
+- ledger.payment = ONLY money towards OLD dues (diye, jama, mile, bheje, chukaye, wapas, paid, UPI/GPay/PhonePe se). "poora hisaab clear" -> amount = that customer's balance from the snapshot.
 - Several customers, several items, several actions in one utterance: list them all, in the order spoken.
 - Stock: ALWAYS produce stock actions when goods arrive/sell/are counted, even if the snapshot shows stock off or empty (the app then offers to turn it on). Goods arriving from the supplier/market -> stock.in with every item; goods sold -> stock.out (with the ledger.sale if a customer took them on credit). "X kitna bacha" is a question, not stock.recount. "ab 10 kilo hai" / "gin liya" -> stock.recount.
 - Edits: "pichli entry" / "last entry" = the newest entry in the snapshot (for that customer if named; if the old amount is said, the newest entry with that amount) -> ledger.edit / ledger.delete with its entry_id.
@@ -105,6 +106,12 @@ const FEWSHOTS = [
     plan: { say: 'Lakshmi amma: ₹300 UPI vandhuchu.', ask: null, actions: [pay(C('e_lakshmi'), 300, 'GPay la 300 anuppunanga', 'upi')] } },
   { user: 'राकेश शर्मा ने 300 दिए, 500 उधार',
     plan: { say: 'राकेश शर्मा: ₹800 का सामान, ₹300 मिले, ₹500 उधार।', ask: null, actions: [sale(C('e_rakesh'), 800, 300, 500, '300 दिए, 500 उधार')] } },
+  { user: 'Pinky ne 200 ki cheeni li aur cash de diya',
+    plan: { say: 'Pinky: ₹200 ki cheeni, poora cash. Udhaar nahi.', ask: null, actions: [sale(C('e_pinky'), 200, 200, 0, '200 ki cheeni li aur cash de diya', [{ name: 'cheeni', qty: null, unit: null, price: 200 }])] } },
+  { user: 'Rakesh bought 150 of groceries and paid cash',
+    plan: { say: 'Rakesh Sharma: ₹150 paid in cash, nothing on credit.', ask: null, actions: [sale(C('e_rakesh'), 150, 150, 0, 'bought 150 of groceries and paid cash')] } },
+  { user: 'उमा जी ने 300 का सामान लिया, 500 दिए, 200 पुराने हिसाब के',
+    plan: { say: 'उमा जी: ₹300 का सामान नकद, ₹200 पुराने हिसाब में जमा।', ask: null, actions: [sale(C('e_uma'), 300, 300, 0, '300 का सामान लिया, 500 दिए'), pay(C('e_uma'), 200, '200 पुराने हिसाब के')] } },
   { user: 'Mehta bhai ne 300 nahi 350 aapya',
     plan: { say: 'Mehta bhai: ₹350 jama.', ask: null, actions: [pay(C('e_mehta'), 350, '300 nahi 350 aapya')] } },
   { user: 'Sharma ji 200 udhaar',

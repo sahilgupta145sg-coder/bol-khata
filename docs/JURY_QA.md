@@ -38,6 +38,16 @@ on the phone when the server or internet is down and sync later.
 No. Every rupee the AI returns is checked against what was actually said. If it doesn't match, the entry
 waits for a tap. "500 nahi diye", "kal denge", questions with numbers — nothing is saved.
 
+**Q: Is it just speech-to-text plus rules?**
+No. Sarvam hears the voice, then **Sarvam-105B reasons** over a snapshot of the whole shop (customers,
+balances, 30 days of entries, stock with dates, supplier) and the last few turns of conversation, and decides
+actions: sales split into paid/udhaar, payments, new customers, many stock items at once, edits, reminders with
+a 30-day statement, supplier orders, answers, or a follow-up question. Live test on 87 real sentences in
+7 languages: 75% on the first run, then fixes (re-tested on 13 Dec). Customer phone numbers are never sent to the AI.
+
+**Q: What does the AI really cost?** (measured) About ₹0.10 per sentence for understanding on Sarvam-105B with
+reasoning on; with speech-to-text and spoken replies, roughly ₹0.30–0.40 per interaction. Daily cap today: ₹500.
+
 ## Product and market
 **Q: Who is this for, and why voice?**
 Kirana owners who run udhaar on paper. At the counter their hands are busy and many aren't comfortable

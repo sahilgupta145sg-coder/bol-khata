@@ -148,7 +148,7 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 .khata { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 .khata-head, .khata-row { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr; gap: 6px; padding: 10px 12px; align-items: center; }
 .khata-head { background: #ece6d8; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
-.khata-head div:not(:first-child), .khata-row > div:not(.kd):not(.ksaid) { text-align: right; }
+.khata-head div:not(:first-child), .khata-row > div:not(.kd):not(.ksaid):not(.kcash) { text-align: right; }
 .khata-row { border-top: 1px solid var(--line); font-size: 16px; font-weight: 700; }
 .khata-row .kd { font-size: 14px; font-weight: 600; line-height: 1.2; }
 .khata-row .kd small { color: var(--muted); font-weight: 500; }
@@ -299,3 +299,7 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 .plan-link { grid-column: 2 / -1; }
 .plan-link .btn { width: 100%; min-height: 48px; }
 .alert.ask { background: #eef1ff; color: #2f3480; font-size: 18px; }
+
+/* cash sale: goods paid on the spot (not in the balance) */
+.amt.muted { color: var(--muted); font-size: 17px; }
+.khata-row .kcash { grid-column: 2 / 4; font-size: 15px; font-weight: 700; color: #4b5a53; }

@@ -256,3 +256,34 @@ test('F28 receipts on but no phone number: no Receipt button (Pinky)', async ({ 
   await expect(page.locator('#stage [data-act="undo-entry"]')).toBeVisible({ timeout: 8000 });
   await expect(page.locator('#stage [data-act="receipt"]')).toHaveCount(0);
 });
+
+// cash_sale: goods paid for on the spot are shown in the history but never change the balance
+for (const lang of ['hi', 'en']) {
+  test(`cash sale: credit 500 then goods 300 paid cash → balance still 500, history shows the cash row (${lang})`, async ({ page }) => {
+    const t = trackErrors(page);
+    await openDemo(page, { lang: lang === 'en' ? 'en' : undefined });
+    const st0 = await state(page);
+    await page.evaluate(async () => {
+      const r = await fetch('/api/customers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ display_name: 'Uma ji' }) }).then((x) => x.json());
+      const post = (b) => fetch('/api/entries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ customer_id: r.customer.id }, b)) });
+      await post({ intent: 'credit', amount: 500 });
+      await post({ intent: 'cash_sale', amount: 300, items: [{ name: 'bread', qty: 6, unit: 'pc' }] });
+    });
+    await page.reload();
+    await expect(page.locator('#mic')).toBeVisible();
+    expect(await balance(page, 'Uma ji')).toBe(500);
+    const st = await state(page);
+    expect(st.total_due).toBe(st0.total_due + 500);
+    expect(st.today.credit).toBe(st0.today.credit + 500);
+    expect(st.today.payment).toBe(st0.today.payment);
+    await expect(page.locator('#tPaid')).toHaveText('₹' + st0.today.payment.toLocaleString('en-IN'));
+    const row = page.locator('#recent .row.cash-sale').first();
+    await expect(row).toContainText(lang === 'en' ? '₹300 goods — paid cash' : '₹300 का सामान — नकद');
+    await expect(row).toContainText('bread');
+    await openCustomer(page, 'Uma ji');
+    await expect(page.locator('#khata .kcash')).toContainText(lang === 'en' ? 'paid cash' : 'नकद');
+    await expect(page.locator('.detail-head .balance')).toContainText('500');
+    await page.screenshot({ path: `docs/ux/after/360-${lang}-60-cash-sale-history.png`, fullPage: true });
+    t.expectNoErrors();
+  });
+}

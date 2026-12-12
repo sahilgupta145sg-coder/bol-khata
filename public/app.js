@@ -74,6 +74,7 @@
       keypad_amount: 'रकम लिखिए', keypad_phone: 'मोबाइल नंबर', done: 'ठीक', keypad_for_credit: '{name} — उधार की रकम', keypad_for_payment: '{name} — जमा की रकम',
       remind_all_btn: 'सबको याद दिलाओ', remind_all_head: '{n} ग्राहकों का {due} बाकी है — एक-एक करके भेजें', remind_all_send: '📲 भेजें ➜', remind_all_skip: 'छोड़ें',
       remind_all_stop: 'बस, रोक दो', remind_all_done: 'हो गया — {n} ग्राहकों को याद दिलाया।', remind_all_none: 'किसी का कोई बाकी नहीं।',
+      cash_sale_line: '{amount} का सामान — नकद', plan_sale_cash: 'सामान {total} · पूरा नकद', plan_old_due_same: 'पुराना बाकी वही {due}',
       stock_last_in: 'आया {date}', stock_last_sale: 'बिका {date}',
       plan_total: 'कुल {amount}', plan_paid: '{amount} मिले', plan_credit: '{amount} उधार', plan_edit: 'एंट्री बदलें', plan_delete: 'एंट्री हटाएँ',
       plan_new_customer: 'नया ग्राहक', plan_customer_update: 'ग्राहक बदलें', plan_stock_out: 'माल गया', plan_threshold: 'कम होने की सीमा',
@@ -173,6 +174,7 @@
       keypad_amount: 'Enter amount', keypad_phone: 'Mobile number', done: 'Done', keypad_for_credit: '{name} — credit amount', keypad_for_payment: '{name} — amount paid',
       remind_all_btn: 'Remind everyone', remind_all_head: '{n} customers owe {due} — send one by one', remind_all_send: '📲 Send ➜', remind_all_skip: 'Skip',
       remind_all_stop: 'Stop here', remind_all_done: 'Done — reminded {n} customers.', remind_all_none: 'Nobody owes anything.',
+      cash_sale_line: '{amount} goods — paid cash', plan_sale_cash: 'Goods {total} · paid fully in cash', plan_old_due_same: 'old balance stays {due}',
       stock_last_in: 'in {date}', stock_last_sale: 'sold {date}',
       plan_total: 'total {amount}', plan_paid: '{amount} paid', plan_credit: '{amount} credit', plan_edit: 'Change entry', plan_delete: 'Remove entry',
       plan_new_customer: 'New customer', plan_customer_update: 'Update customer', plan_stock_out: 'Stock out', plan_threshold: 'Low-stock level',
@@ -1618,7 +1620,7 @@
     let recent = mine.filter((e) => new Date(e.created_at).getTime() >= since).slice(0, 12);
     if (!recent.length) recent = mine.slice(0, 4);
     recent = recent.slice().reverse();
-    const lines = recent.map((e) => `• ${fmt(e.created_at)}: ${e.intent === 'payment' ? (en ? 'paid' : 'jama') : (en ? 'credit' : 'udhaar')} ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}`).join('\n');
+    const lines = recent.map((e) => `• ${fmt(e.created_at)}: ${e.intent === 'payment' ? (en ? 'paid' : 'jama') : e.intent === 'cash_sale' ? (en ? 'goods, paid cash' : 'saman, nakad') : (en ? 'credit' : 'udhaar')} ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}`).join('\n');
     const upiId = shop.upi_id;
     // F27: a upi://pay link with the due amount filled in; on the customer's phone a tap opens their UPI app
     const pay = upiId ? upiLink(c.balance) : '';
@@ -1911,6 +1913,13 @@
     const when = new Date(e.created_at);
     const time = when.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ', ' + when.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
     const pay = e.intent === 'payment';
+    // cash_sale: goods paid for on the spot — in the history, never in the balance or today's totals
+    if (e.intent === 'cash_sale') {
+      return `<div class="row cash-sale${pending ? ' pending' : ''}" data-act="open-customer" data-id="${esc(e.customer_id)}">
+        <div class="avatar">🛒</div>
+        <div class="main"><div class="title">${esc(nameOf(c))}</div><div class="sub">${esc(t('cash_sale_line', { amount: rupees(e.amount) }))}${itemsText(e.items) ? ' (' + esc(itemsText(e.items)) + ')' : ''} · ${esc(time)}</div></div>
+        <div class="amt muted">${rupees(e.amount)}</div></div>`;
+    }
     return `<div class="row${pending ? ' pending' : ''}" data-act="open-customer" data-id="${esc(e.customer_id)}">
       <div class="avatar ${pay ? 'pay' : 'cr'}">${pay ? '📗' : '📕'}</div>
       <div class="main"><div class="title">${esc(nameOf(c))}</div><div class="sub">${pending ? `<b class="pending-tag">${t('pending')}</b> · ` : ''}${pay ? t('payment_tag') : t('credit_tag')} · ${esc(time)}</div></div>
@@ -1947,8 +1956,9 @@
       <div class="khata"><div class="khata-head"><div>${t('col_date')}</div><div>${t('col_credit')}</div><div>${t('col_paid')}</div><div>${t('col_bal')}</div></div>
       ${rows.map((e) => `<div class="khata-row" data-entry="${esc(e.id)}">
         <div class="kd">${fmtDate(e.created_at)}</div>
-        <div class="due">${e.intent === 'credit' ? rupees(e.amount) : ''}</div>
-        <div class="clear">${e.intent === 'payment' ? rupees(e.amount) : ''}</div>
+        ${e.intent === 'cash_sale' ? `<div class="kcash">🛒 ${esc(t('cash_sale_line', { amount: rupees(e.amount) }))}${itemsText(e.items) ? ' · ' + esc(itemsText(e.items)) : ''}</div>` : ''}
+        ${e.intent === 'cash_sale' ? '' : `<div class="due">${e.intent === 'credit' ? rupees(e.amount) : ''}</div>
+        <div class="clear">${e.intent === 'payment' ? rupees(e.amount) : ''}</div>`}
         <div class="kb ${e.balance_after < 0 ? 'clear' : ''}">${balText(e.balance_after)}</div>
         ${e.transcript || e.audio_id ? `<div class="ksaid">${e.audio_id ? `<button class="play" data-act="play" data-audio="${esc(e.audio_id)}">▶</button>` : ''}${e.transcript ? '“' + esc(e.transcript) + '”' : ''}${itemsText(e.items) ? ' · 🛒 ' + esc(itemsText(e.items)) : ''}${e.note ? ' · ' + esc(e.note) : ''}</div>` : ''}
         <div class="kact"><button class="btn ghost small" data-act="edit-entry" data-entry="${esc(e.id)}" data-amount="${esc(e.amount)}" data-intent="${esc(e.intent)}" aria-label="${t('edit_entry')}">✎ ${t('edit_entry')}</button>
@@ -2446,6 +2456,11 @@
   function actionText(a) {
     switch (a.type) {
       case 'ledger.sale': {
+        if (!a.credit && a.total != null) {
+          const c = a.customer && a.customer.id ? customerById(a.customer.id) : null;
+          const line = t('plan_sale_cash', { total: rupees(a.total) }) + (c ? ' · ' + t('plan_old_due_same', { due: rupees(Math.max(0, c.balance)) }) : '');
+          return `<b>${esc(custName(a.customer))}</b> · ${esc(line)}${a.items && a.items.length ? `<div class="sub">🛒 ${esc(itemsLine(a.items))}</div>` : ''}`;
+        }
         const parts = [];
         if (a.total != null) parts.push(t('plan_total', { amount: rupees(a.total) }));
         if (a.paid) parts.push(t('plan_paid', { amount: rupees(a.paid) }));

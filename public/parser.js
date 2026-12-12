@@ -1047,6 +1047,31 @@
     return { min_due: min, strict };
   }
 
+  // "Pinky ne 200 ki cheeni li aur cash de diya", "Rakesh bought 150 of groceries and paid cash":
+  // goods taken now and paid now = one sale paid in full (cash X + udhaar 0). The old balance never
+  // moves; only words for old dues ("purana hisaab") make it a payment.
+  const PAY_NOW = makeSet(['cash', 'nakad', 'nakd', 'naqad', 'paise', 'paisa', 'paid', 'pay', 'upi', 'gpay', 'paytm', 'phonepe']);
+  function payNowPurchase(tokens, whole) {
+    if (whole.amount == null || !['credit', 'payment'].includes(whole.intent) || (whole.flags && (whole.flags.notEntry || whole.flags.fullPayment))) return null;
+    const bought = tokens.some((t) => PURCHASE.has(t.raw) || PURCHASE_VERB.has(t.raw) || ['liya', 'liye', 'li', 'lia', 'legaye'].includes(t.c));
+    // "cash / paise / paid" said, or "X ne ... diye" (the customer gave). "Pinky ko saman diya" = the shop gave: udhaar.
+    const give = tokens.some((t) => ['diya', 'diye', 'die', 'dia', 'de', 'gave'].includes(t.c));
+    const hasNe = tokens.some((t) => t.c === 'ne'), hasKo = tokens.some((t) => t.c === 'ko');
+    const paid = tokens.some((t) => PAY_NOW.has(t.raw)) || (give && hasNe && !hasKo);
+    if (!bought || !paid) return null;
+    if (tokens.some((t) => STRONG_CREDIT.includes(canonical(t.raw)) || t.c === 'baki' || REMAINDER.has(t.raw) || OLD_DUES.has(t.raw) || SEQUENCE.has(t.raw) || NEGATION.has(t.raw))) return null;
+    // exactly one money amount (quantities like "2 kilo" are fine); two amounts go through the clause logic
+    const money = numberGroups(tokens).filter((g) => !(tokens[g.end + 1] && UNITS.has(tokens[g.end + 1].raw)));
+    if (money.length !== 1 || money[0].value !== whole.amount) return null;
+    const who = { customer: whole.customer, newName: whole.newName, candidates: whole.candidates };
+    const tx = [
+      Object.assign({ intent: 'payment', amount: whole.amount, items: whole.items, breakdown: null, cashForPurchase: true, flags: Object.assign({}, whole.flags, { cashForPurchase: true }) }, who),
+      Object.assign({ intent: 'credit', amount: 0, items: [], breakdown: null, cashForPurchase: false, flags: Object.assign({}, whole.flags, { fullyPaidCash: true }) }, who)
+    ];
+    return Object.assign({}, whole, { intent: 'multi', transactions: tx, purchaseTotal: whole.amount, mismatch: null, sameCustomer: true, amount: null,
+      flags: Object.assign({}, whole.flags, { multi: true }), confidence: Math.min(0.8, whole.confidence) });
+  }
+
   function parse(text, opts) {
     opts = opts || {};
     const tokens = tokenize(text);
@@ -1071,6 +1096,8 @@
       return r;
     }
     const whole = parseOne(text, opts);
+    const paidNow = payNowPurchase(tokens, whole);
+    if (paidNow) return paidNow;
     if (['credit', 'payment'].includes(whole.intent)) {
       const list = listEntries(tokens, whole, opts.customers || []);
       if (list) return list;
@@ -1108,6 +1135,17 @@
       const named = purchase.customer || purchase.newName;
       for (const p of tx) if (!(p.customer || p.newName || p.flags.ambiguous) && named) { p.customer = purchase.customer; p.newName = purchase.newName; p.candidates = purchase.candidates; p.flags = Object.assign({}, p.flags, { newCustomer: purchase.flags.newCustomer, ambiguous: purchase.flags.ambiguous }); }
       const T = purchase.amount;
+      // "300 ka saman, 500 diye, 200 purane hisaab ke": the 200 explains the extra over the goods, it is not more money
+      const isOld = (p) => clauseToks[parts.indexOf(p)].some((t) => OLD_DUES.has(t.raw));
+      const plainPaid = tx.filter((p) => p.intent === 'payment' && !isOld(p)).reduce((a, p) => a + p.amount, 0);
+      const explains = tx.filter((p) => p.intent === 'payment' && isOld(p) && Math.abs(plainPaid - T - p.amount) < 0.5);
+      if (explains.length === 1) tx = tx.filter((p) => p !== explains[0]);
+      // same thing inside one clause: "500 diye 200 purane hisaab ke" read as 500 + 200
+      for (const p of tx) {
+        if (p.intent === 'payment' && p.flags.summed && p.breakdown && p.breakdown.length === 2 && isOld(p) && Math.abs(p.breakdown[0] - T - p.breakdown[1]) < 0.5) {
+          p.amount = p.breakdown[0]; p.breakdown = null; p.flags = Object.assign({}, p.flags, { summed: false });
+        }
+      }
       const P = tx.filter((p) => p.intent === 'payment').reduce((a, p) => a + p.amount, 0);
       const stated = tx.filter((p) => p.intent === 'credit');
       const base = { customer: purchase.customer, newName: purchase.newName, candidates: purchase.candidates, flags: purchase.flags, items: purchase.items, confidence: purchase.confidence };
@@ -1115,7 +1153,11 @@
         if (!stated.length) {
           // "500 ka saman, 200 diye" -> 300 udhaar; paid more than the goods -> the extra pays old dues
           if (T - P > 0) tx.push(Object.assign({}, base, { intent: 'credit', amount: Math.round((T - P) * 100) / 100, flags: Object.assign({}, base.flags, { implied: true }) }));
-          else if (P - T > 0) { const pay = tx.find((p) => p.intent === 'payment'); pay.amount = Math.round((P - T) * 100) / 100; pay.flags = Object.assign({}, pay.flags, { extraOverPurchase: T }); }
+          else if (P - T > 0) {
+            const pay = tx.find((p) => p.intent === 'payment'); pay.amount = Math.round((P - T) * 100) / 100; pay.flags = Object.assign({}, pay.flags, { extraOverPurchase: T });
+            // the goods were paid in cash too: show that line (it never touches the khata)
+            tx.unshift(Object.assign({}, base, { intent: 'payment', amount: T, cashForPurchase: true, flags: Object.assign({}, base.flags, { cashForPurchase: true }) }));
+          }
         }
         for (const p of tx) if (p.intent === 'payment' && !(p.flags && p.flags.extraOverPurchase)) { p.cashForPurchase = true; p.flags = Object.assign({}, p.flags, { cashForPurchase: true }); }
         if (stated.length && Math.abs(T - P - stated.reduce((a, p) => a + p.amount, 0)) > 0.5) whole.flags.mismatch = { total: T, paid: P, credit: stated.reduce((a, p) => a + p.amount, 0) };

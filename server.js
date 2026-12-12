@@ -431,7 +431,8 @@ function khataFacts() {
   const period = (list) => ({ credit_given: sum(list, 'credit'), payments_received: sum(list, 'payment'), entries: list.length });
   const customers = db.customers.slice(0, 200).map((c) => {
     const mine = live.filter((e) => e.customer_id === c.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
-    const bal = mine.reduce((a, e) => a + (e.intent === 'payment' ? -e.amount : e.amount), 0);
+    // a cash sale (paid on the spot) never changes what is owed
+    const bal = mine.reduce((a, e) => a + (e.intent === 'payment' ? -e.amount : e.intent === 'credit' ? e.amount : 0), 0);
     const lastPay = mine.filter((e) => e.intent === 'payment').pop(), lastCredit = mine.filter((e) => e.intent === 'credit').pop();
     return { name: String(c.display_name).slice(0, 40), also_called: (c.aliases || []).slice(0, 3), balance: bal, has_phone: !!c.phone,
       last_payment: lastPay ? { date: dayKey(lastPay.created_at), amount: lastPay.amount } : null,
@@ -698,7 +699,7 @@ async function handleApi(req, res, url) {
     const list = S().db.entries.filter((e) => e.customer_id === c.id && e.status !== 'deleted').sort((a, b) => a.created_at.localeCompare(b.created_at));
     let bal = 0, credit = 0, paid = 0;
     const rows = list.map((e) => {
-      if (e.intent === 'credit') { bal += e.amount; credit += e.amount; } else { bal -= e.amount; paid += e.amount; }
+      if (e.intent === 'credit') { bal += e.amount; credit += e.amount; } else if (e.intent === 'payment') { bal -= e.amount; paid += e.amount; }
       return Object.assign({}, e, { balance_after: Math.round(bal * 100) / 100 });
     });
     return send(res, 200, { customer: customerView(c), entries: rows, totals: { credit, paid, balance: Math.round(bal * 100) / 100 } });
@@ -757,7 +758,8 @@ async function handleApi(req, res, url) {
     if (S().db.entries.length >= A().limits.maxEntries) return fail(res, 409, 'khata_full');
     const c = typeof b.customer_id === 'string' ? findCustomer(b.customer_id) : null;
     if (!c) return send(res, 400, { error: 'customer not found' });
-    if (!['credit', 'payment'].includes(b.intent)) return send(res, 400, { error: 'intent must be credit or payment' });
+    // cash_sale: goods paid for on the spot; kept in history, never in the balance (invariant 1)
+    if (!['credit', 'payment', 'cash_sale'].includes(b.intent)) return send(res, 400, { error: 'intent must be credit, payment or cash_sale' });
     const amount = V.amount(b.amount);
     if (amount == null) return fail(res, 400, 'bad_amount');
     const e = {

@@ -107,6 +107,12 @@ const CASES = [
   ['hg11', 'hinglish', 'dedh hazaar ka saman Mohan Sharma ko, abhi kuch nahi diya', { actions: [credit('c_mohan', 1500)] }],
   ['hg12', 'hinglish', 'Abdul bhai ka hisaab clear, poora de gaye', { actions: [pay('c_abdul', bal('c_abdul'))] }],
   ['hg13', 'hinglish', 'Rakesh 120 ka maal le gaya, 100 cash diya baaki baad mein', { actions: [sale('c_rakesh', 120, 100, 20)] }],
+  // --- bought now and paid now: one sale, old balance unchanged (Sahil 13 Dec) ---
+  ['pn1', 'hinglish', 'Verma ji ne 300 ka saman liya, 300 diye', { actions: [sale('c_verma', 300, 300, 0)] }],
+  ['pn2', 'hinglish', 'Pinky ne aaj 200 ki cheeni li aur cash de diya', { actions: [sale('c_pinky', 200, 200, 0)] }],
+  ['pn3', 'hi', 'वर्मा जी ने 300 का सामान लिया और 300 दिए', { actions: [sale('c_verma', 300, 300, 0)] }],
+  ['pn4', 'en', 'Rakesh bought 150 of groceries and paid cash', { actions: [sale('c_rakesh', 150, 150, 0)] }],
+  ['pn5', 'hinglish', 'Abdul ne 300 ka saman liya aur 500 diye, 200 purane hisaab ke', { actions: [sale('c_abdul', 300, 300, 0), pay('c_abdul', 200)] }],
   // --- English / Indian English ---
   ['en1', 'en', 'Pinky took goods worth 300, paid 100, rest on credit', { actions: [sale('c_pinky', 300, 100, 200)] }],
   ['en2', 'en', 'Received 700 from Verma ji', { actions: [pay('c_verma', 700)] }],

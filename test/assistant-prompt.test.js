@@ -51,7 +51,7 @@ test('schema: every ADR 005 action type, strict-mode shape (all properties requi
 });
 
 test('few-shots: valid plans, diverse, include the Uma and the Verma "rest" sentences', () => {
-  assert.ok(AP.FEWSHOTS.length >= 10 && AP.FEWSHOTS.length <= 18);
+  assert.ok(AP.FEWSHOTS.length >= 10 && AP.FEWSHOTS.length <= 21);
   assert.ok(AP.FEWSHOTS.some((f) => f.user.includes('उमा')));
   assert.ok(AP.FEWSHOTS.some((f) => /Verma/.test(f.user) && /rest/.test(f.user)));
   const types = new Set(AP.FEWSHOTS.flatMap((f) => f.plan.actions.map((a) => a.type)));
@@ -244,4 +244,22 @@ test('prompt: facts, people/supplier actions with spoken digits, stock even when
   for (const t of ['customer.add', 'customer.update', 'supplier.set']) assert.ok(types.includes(t), t);
   // phone digits in the examples are the spoken ones
   for (const f of AP.FEWSHOTS) for (const a of f.plan.actions) if (a.phone) assert.strictEqual(a.phone, P.extractPhoneDigits(f.user), f.user);
+});
+
+test('prompt + eval: bought-and-paid-now is one sale with credit 0, never a payment', () => {
+  assert.match(AP.SYSTEM, /NOT a ledger\.payment: the old balance must not change/);
+  for (const u of ['Pinky ne 200 ki cheeni li aur cash de diya', 'Rakesh bought 150 of groceries and paid cash']) {
+    const f = AP.FEWSHOTS.find((x) => x.user === u);
+    assert.strictEqual(f.plan.actions.length, 1);
+    assert.strictEqual(f.plan.actions[0].type, 'ledger.sale');
+    assert.strictEqual(f.plan.actions[0].credit, 0);
+  }
+  const mix = AP.FEWSHOTS.find((x) => x.user.includes('पुराने हिसाब'));
+  assert.deepStrictEqual(mix.plan.actions.map((a) => a.type), ['ledger.sale', 'ledger.payment']);
+  const pn = EV.CASES.filter((c) => /^pn\d/.test(c[0]));
+  assert.strictEqual(pn.length, 5);
+  // a plan that logs a payment for "bought and paid now" fails the eval
+  const want = pn[0][3];
+  assert.strictEqual(EV.score(want, { say: '', ask: null, actions: [{ type: 'ledger.payment', customer: { id: 'c_verma' }, amount: 300 }] }).ok, false);
+  assert.strictEqual(EV.score(want, { say: '', ask: null, actions: [{ type: 'ledger.sale', customer: { id: 'c_verma' }, total: 300, paid: 300, credit: 0, items: [] }] }).ok, true);
 });

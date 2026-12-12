@@ -23,9 +23,13 @@ Hold the mic and say each line naturally (your own accent, mix languages):
 4. **"Vansh ne do sau diye aur do sau udhaar"** → one purchase of ₹400 (₹200 cash + ₹200 udhaar), with a
    one-tap flip if it was old dues.
 
-## 1:30 – 2:05 · Ask your khata
-5. **"Kal kitna udhaar diya?"** → spoken answer.
-6. **"Sabse zyada baaki kiska hai?"** → name + amount.
+## 1:30 – 2:05 · It's an assistant, not a form
+5. **"600 की ब्रेड उमा जी को दी, जिसमें से 300 मिले और 300 उधार"** → one card: Uma ji, ₹600 sale, ₹300 paid,
+   ₹300 udhaar. *Say:* "Any order, any way you say it — Sarvam's AI reasons over the whole shop."
+6. **"Sabse zyada baaki kiska hai?"** / **"Cheeni kitni bachi?"** → exact name, amount, stock left.
+7. **"Supplier ko order bhejo"** → it asks **"क्या-क्या मँगवाना है?"** → say "10 kilo cheeni, 5 litre tel" →
+   WhatsApp order to the supplier. *Say:* "It asks back when it needs to — like a real helper."
+8. (Optional, shows languages) switch to தமிழ் or ગુજરાતી and say one line.
 *Say:* "Questions are answered from the shop's own numbers — and a question is never saved as an entry."
 
 ## 2:05 – 2:35 · Get paid

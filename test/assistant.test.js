@@ -529,3 +529,68 @@ test('eval: the snapshot carries exact facts for answers (top dues, low stock, l
   assert.strictEqual(snap.stock.find((i) => i.id === 's2').last_in_qty, '5 kg');
   assert.ok(Buffer.byteLength(JSON.stringify(snap)) <= 6000);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Sahil's rule: a purchase paid on the spot is one cash sale; the old balance never moves
+// ---------------------------------------------------------------------------------------------
+async function ramuWith500(s) {
+  const c = (await s.call('POST', '/api/customers', { display_name: 'Ramu' })).json.customer;
+  // Monday 7 Dec 2026: ₹500 udhaar
+  await s.call('POST', '/api/entries', { customer_id: c.id, intent: 'credit', amount: 500, created_at: '2026-12-07T05:00:00.000Z', client_id: 'cl_ramu_mon' });
+  return c;
+}
+
+test('Friday "Ramu ne 300 ka saman liya 300 diye": a cash sale in history, balance still 500 — even if the AI says payment', async () => {
+  for (const wrong of [true, false]) {
+    let cust;
+    const s = await start(() => ({ say: 'ok', ask: null, actions: [wrong
+      ? pay(cust.id, 300, '300 diye')
+      : sale({ id: cust.id, new_name: null }, 300, 300, 0, '300 ka saman liya 300 diye')] }));
+    try {
+      cust = await ramuWith500(s);
+      const paidToday = (await s.call('GET', '/api/state')).json.today.payment;
+      const r = await s.say('Ramu ne 300 ka saman liya 300 diye');
+      const a = r.json.actions[0];
+      assert.strictEqual(a.type, 'ledger.sale', r.text);
+      assert.deepStrictEqual([a.total, a.paid, a.credit], [300, 300, 0]);
+      if (wrong) assert.ok(a.reasons === undefined || !a.reasons.includes('amount_not_spoken'), 'converted, not doubted');
+      assert.strictEqual(a.done, true, r.text);
+      assert.strictEqual((await s.bal('Ramu')).balance, 500, 'old udhaar unchanged');
+      const k = (await s.call('GET', '/api/customers/' + cust.id)).json;
+      const cash = k.entries.find((e) => e.intent === 'cash_sale');
+      assert.ok(cash && cash.amount === 300, 'the sale is in the history');
+      assert.strictEqual(cash.balance_after, 500);
+      assert.strictEqual(k.totals.balance, 500);
+      assert.strictEqual(k.totals.paid, 0, 'a cash sale is not a payment');
+      const st = (await s.call('GET', '/api/state')).json;
+      assert.strictEqual(st.today.payment, paidToday, 'today\'s payments unchanged');
+    } finally { await s.close(); }
+  }
+});
+
+test('old dues named ("purane hisaab ke 300 diye") stay a payment', async () => {
+  let cust;
+  const s = await start(() => ({ say: 'ok', ask: null, actions: [pay(cust.id, 300, 'purane hisaab ke 300 diye')] }));
+  try {
+    cust = await ramuWith500(s);
+    const r = await s.say('Ramu ne saman liya aur purane hisaab ke 300 diye');
+    assert.strictEqual(r.json.actions[0].type, 'ledger.payment');
+    assert.strictEqual((await s.bal('Ramu')).balance, 200);
+  } finally { await s.close(); }
+});
+
+test('"Ramu se 300 liye" (money taken, no goods) stays a payment', () => {
+  const v = A.validatePlan({ say: '', actions: [pay('c1', 300, 'x')] }, { utterance: 'Ramu se 300 liye', customers: [{ id: 'c1', display_name: 'Ramu', balance: 500 }], entries: [] });
+  assert.strictEqual(v.actions[0].type, 'ledger.payment');
+});
+
+test('a cash sale never counts in balances, statements or AI facts', () => {
+  const now = Date.parse('2026-12-12T08:00:00Z');
+  const entries = [
+    { id: 'a', customer_id: 'c1', intent: 'credit', amount: 500, status: 'saved', created_at: '2026-12-07T05:00:00.000Z' },
+    { id: 'b', customer_id: 'c1', intent: 'cash_sale', amount: 300, status: 'saved', created_at: '2026-12-11T05:00:00.000Z' }
+  ];
+  const st = A.buildStatement({ customer: { id: 'c1', display_name: 'Ramu' }, entries, shop: {}, lang: 'hi', now });
+  assert.strictEqual(st.due, 500);
+  assert.match(st.text, /नकद ₹300/);
+});

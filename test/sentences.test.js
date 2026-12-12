@@ -178,3 +178,37 @@ test('a reminder in another language stays a reminder and remembers the language
   assert.strictEqual(r.reminderLanguage, 'ta');
   assert.deepStrictEqual(P.parseCommand('Tamil mein bolo'), { cmd: 'set_language', language: 'ta' });
 });
+
+// Sahil 13 Dec: bought now and paid now = ONE sale (total X, paid X, udhaar 0). The old balance never
+// moves. Only words for old dues make money a payment against what was owed.
+test('bought and paid now: cash for the goods, khata unchanged (rules path)', () => {
+  const cust = require('../seed.js').seedDemo().customers;
+  const effect = (r) => {
+    const tx = r.intent === 'multi' ? r.transactions : [r];
+    return tx.reduce((a, x) => a + (x.cashForPurchase ? 0 : x.intent === 'payment' ? -(x.amount || 0) : (x.amount || 0)), 0);
+  };
+  for (const [t, total, who] of [
+    ['Verma ji ne 300 ka saman liya, 300 diye', 300, 'c_verma'],
+    ['वर्मा जी ने 300 का सामान लिया और 300 दिए', 300, 'c_verma'],
+    ['Pinky ne aaj 200 ki cheeni li aur cash de diya', 200, 'c_pinky'],
+    ['Pinky ne 200 ki cheeni li, cash diya', 200, 'c_pinky'],
+    ['Rakesh bought 150 of groceries and paid cash', 150, 'c_rakesh'],
+    ['Abdul ne 100 ka saman liya, paise de diye', 100, 'c_abdul'],
+    ['पिंकी ने 200 की चीनी ली और नकद दे दिए', 200, 'c_pinky']]) {
+    const r = P.parse(t, { customers: cust });
+    assert.strictEqual(r.intent, 'multi', t + ' -> ' + r.intent + ' ' + r.amount);
+    assert.strictEqual(r.purchaseTotal, total, t);
+    assert.strictEqual(effect(r), 0, t + ': old balance must not move');
+    assert.ok(r.transactions.some((x) => x.cashForPurchase && x.amount === total), t);
+    assert.strictEqual(r.customer && r.customer.id, who, t);
+  }
+  // money for OLD dues is a payment
+  const old = P.parse('Verma ji ne purane hisaab ke 300 diye', { customers: cust });
+  assert.strictEqual(old.intent, 'payment');
+  assert.strictEqual(old.amount, 300);
+  // mixed: 300 goods, 500 paid, 200 of it for old dues -> sale 300 cash + payment 200
+  const mix = P.parse('Verma ji ne 300 ka saman liya aur 500 diye, 200 purane hisaab ke', { customers: cust });
+  assert.strictEqual(mix.intent, 'multi');
+  assert.strictEqual(effect(mix), -200, JSON.stringify(mix.transactions && mix.transactions.map((x) => [x.intent, x.amount, x.cashForPurchase])));
+  assert.ok(mix.confidence < 0.85);
+});

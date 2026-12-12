@@ -190,3 +190,13 @@ test('stock order list to a supplier saved as +91… opens wa.me/91 + 10 digits'
   await page.click('[data-act="stock-reorder"]');
   expect(await page.getAttribute('#stage a[data-wa]', 'href')).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/);
 });
+
+test('plan row for a sale paid fully in cash: "सामान ₹300 · पूरा नकद · पुराना बाकी वही ₹1,270"', async ({ page }) => {
+  let vid;
+  await assistant(page, () => ({ plan_id: 'p', conversation_id: 'c', say: 'ठीक है', ask: null,
+    actions: [{ id: 'a1', type: 'ledger.sale', status: 'auto', customer: { id: vid }, total: 300, paid: 300, credit: 0, items: [] }] }));
+  await openDemo(page);
+  vid = (await customer(page, 'Verma ji')).id;
+  await say(page, 'Verma ji 300 ka saman nakad', 1500);
+  await expect(page.locator('#stage .plan-row')).toContainText('सामान ₹300 · पूरा नकद · पुराना बाकी वही ₹1,270');
+});
