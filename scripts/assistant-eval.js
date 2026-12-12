@@ -19,6 +19,16 @@ const { seedDemo } = require(path.join(__dirname, '..', 'seed.js'));
 // ---------------------------------------------------------------------------
 // Eval snapshot: the demo shop (8 customers) + stock + supplier, in ADR 005's snapshot shape
 // ---------------------------------------------------------------------------
+// The stock the expected answers assume. Direct mode puts it in the snapshot; --live seeds it through
+// the real stock API (item + a stock-in on in_date + a cash sale on out_date), so on_hand = in - out.
+const STOCK_SEED = [
+  { id: 's_cheeni', name: 'cheeni', names: ['sugar', 'चीनी', 'shakkar'], kind: 'weight', unit: 'kg', min: 5, in_qty: 10, in_date: '2026-12-02', out_qty: 7, out_date: '2026-12-11' },
+  { id: 's_tel', name: 'tel', names: ['oil', 'तेल', 'sarson tel'], kind: 'volume', unit: 'l', min: 4, in_qty: 15, in_date: '2026-12-05', out_qty: 3, out_date: '2026-12-11' },
+  { id: 's_atta', name: 'atta', names: ['आटा', 'flour'], kind: 'weight', unit: 'kg', min: 10, in_qty: 25, in_date: '2026-12-08', out_qty: 5, out_date: '2026-12-10' },
+  { id: 's_chai', name: 'chai patti', names: ['tea', 'चाय पत्ती'], kind: 'weight', unit: 'kg', min: 2, in_qty: 2, in_date: '2026-11-28', out_qty: 1, out_date: '2026-12-11' },
+  { id: 's_maggi', name: 'maggi', names: ['noodles', 'मैगी'], kind: 'count', unit: 'packet', min: 24, in_qty: 48, in_date: '2026-12-09', out_qty: 8, out_date: '2026-12-11' }
+];
+
 function evalSnapshot() {
   const s = seedDemo();
   const live = s.entries.filter((e) => e.status !== 'deleted');
@@ -37,13 +47,8 @@ function evalSnapshot() {
     customers,
     entries_last_30d: live.slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(-30)
       .map((e) => ({ id: e.id, date: e.created_at.slice(0, 10), customer_id: e.customer_id, type: e.intent, amount: e.amount, items: (e.items || []).map((i) => i.name) })),
-    stock: [
-      { id: 's_cheeni', name: 'cheeni', aliases: ['sugar', 'चीनी', 'shakkar'], unit: 'kg', on_hand: 3, low: 5, last_in_date: '2026-12-02', last_out_date: '2026-12-11' },
-      { id: 's_tel', name: 'tel', aliases: ['oil', 'तेल', 'sarson tel'], unit: 'l', on_hand: 12, low: 4, last_in_date: '2026-12-05', last_out_date: '2026-12-11' },
-      { id: 's_atta', name: 'atta', aliases: ['आटा', 'flour'], unit: 'kg', on_hand: 20, low: 10, last_in_date: '2026-12-08', last_out_date: '2026-12-10' },
-      { id: 's_chai', name: 'chai patti', aliases: ['tea', 'चाय पत्ती'], unit: 'kg', on_hand: 1, low: 2, last_in_date: '2026-11-28', last_out_date: '2026-12-11' },
-      { id: 's_maggi', name: 'maggi', aliases: ['noodles', 'मैगी'], unit: 'packet', on_hand: 40, low: 24, last_in_date: '2026-12-09', last_out_date: '2026-12-11' }
-    ],
+    stock: STOCK_SEED.map((x) => ({ id: x.id, name: x.name, aliases: x.names, unit: x.unit, on_hand: x.in_qty - x.out_qty, low: x.min,
+      last_in_date: x.in_date, last_in_qty: x.in_qty + ' ' + x.unit, last_out_date: x.out_date })),
     supplier: { name: 'Agarwal Traders', phone: 'yes' },
     totals: { today_credit: sum(todays, 'credit'), today_paid: sum(todays, 'payment'), total_due: customers.reduce((a, c) => a + Math.max(0, c.balance), 0) }
   };
@@ -236,7 +241,11 @@ function actionOk(want, got) {
     case 'ledger.edit': {
       // the server may add what the entry was ("before"); the entry it points at must be the one meant
       const before = got.before && typeof got.before === 'object' ? got.before : null;
-      const idOk = got.entry_id === want.entry_id || (want.old != null && before && near(before.amount, want.old));
+      // with a spoken old amount ("300 nahi 350") the check is: the entry it changes had that amount
+      const snapEntry = SNAP.entries_last_30d.find((e) => e.id === got.entry_id);
+      const idOk = want.old != null
+        ? (before ? near(before.amount, want.old) : !!snapEntry && near(snapEntry.amount, want.old))
+        : got.entry_id === want.entry_id;
       return idOk && (want.amount == null || near(want.amount, got.amount));
     }
     case 'ledger.delete': return got.entry_id === want.entry_id;
@@ -279,7 +288,9 @@ function score(expect, plan) {
       }
       left.splice(i, 1);
     }
-    const extra = left.filter((g) => !(expect.optional || []).includes(g.type));
+    // "New customer Priya, she owes 400": adding Priya next to her sale is right, not an extra
+    const newNames = expect.actions.map((w) => w.customer).filter((c) => typeof c === 'string' && c.startsWith('new:')).map((c) => c.slice(4));
+    const extra = left.filter((g) => !(expect.optional || []).includes(g.type) && !(g.type === 'customer.add' && newNames.some((n) => custOk('new:' + n, { id: null, new_name: g.name }))));
     if (extra.length) return { ok: false, why: 'extra ' + extra.map((a) => a.type).join(',') };
   }
   return { ok: true, why: '' };
@@ -336,6 +347,23 @@ async function liveKhata(base, f) {
   if (!r.ok) throw new Error('demo khata: HTTP ' + r.status);
   return id;
 }
+// stock ON + the STOCK_SEED items/movements through the real API (dates in the past are allowed)
+async function seedStock(base, khata, f) {
+  const call = async (method, p, body) => {
+    const r = await (f || fetch)(base + p, { method, headers: { 'Content-Type': 'application/json', 'X-Khata': khata }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+    if (!r.ok && r.status !== 409) throw new Error('stock seed ' + p + ': HTTP ' + r.status);
+    return r.json().catch(() => ({}));
+  };
+  await call('PUT', '/api/stock/settings', { enabled: true });
+  for (const x of STOCK_SEED) {
+    const j = await call('POST', '/api/stock/items', { client_id: 'ev-' + x.id, name: x.name, names: x.names, unit_kind: x.kind, display_unit: x.unit, min_qty: x.min, min_unit: x.unit, source: 'card' });
+    const itemId = j && j.item && j.item.id;
+    if (!itemId) throw new Error('stock seed: no item id for ' + x.name);
+    await call('POST', '/api/stock/movements', { client_id: 'ev-' + x.id + '-in', kind: 'stock_in', item_id: itemId, qty: x.in_qty, unit: x.unit, at: x.in_date + 'T10:00:00+05:30', source: 'card' });
+    await call('POST', '/api/stock/movements', { client_id: 'ev-' + x.id + '-out', kind: 'cash_sale', item_id: itemId, qty: x.out_qty, unit: x.unit, at: x.out_date + 'T18:00:00+05:30', source: 'card' });
+  }
+}
+
 // whatever wrapper the server uses ({plan:{…}}, {say, actions:[{action, status}]}…) -> a plain plan
 function planFromResponse(j) {
   if (!j || typeof j !== 'object') return null;
@@ -417,7 +445,7 @@ async function runLive(o, cases) {
     let x;
     try {
       // a new demo khata at the start and every 25 sentences (few resets: the server limits new khatas per IP per day)
-      if (!khata || i % 25 === 0) khata = await liveKhata(base);
+      if (!khata || i % 25 === 0) { khata = await liveKhata(base); if (!o['no-stock']) await seedStock(base, khata); }
       const r = await callLive(base, khata, text, appLang(lang));
       const s = score(expect, r.plan);
       x = { id, lang, text, ok: s.ok, why: s.why, ms: r.ms, usage: null, plan: r.plan };
@@ -430,6 +458,19 @@ async function runLive(o, cases) {
   report(results, o);
 }
 
+// task groups for the summary
+const TASKS = ['entries/payments', 'splits & corrections', 'questions', 'stock', 'reminders & supplier', 'customers & settings', 'negations'];
+function taskOf([id, , text, exp]) {
+  if (/^neg/.test(id)) return 'negations';
+  if (exp.answer) return 'questions';
+  if (/^st/.test(id)) return 'stock';
+  if (/^(rm|sp)/.test(id)) return 'reminders & supplier';
+  if (/^(cu|se|amb)/.test(id)) return 'customers & settings';
+  const acts = exp.actions || [];
+  if (/^ed/.test(id) || acts.length > 1 || acts.some((a) => a.type === 'ledger.sale' && a.paid > 0) || /\bnahi\b|नहीं/.test(text)) return 'splits & corrections';
+  return 'entries/payments';
+}
+
 function report(results, o) {
   const pass = results.filter((r) => r.ok).length;
   const inTok = results.reduce((a, r) => a + ((r.usage && r.usage.prompt_tokens) || 0), 0);
@@ -439,6 +480,9 @@ function report(results, o) {
   for (const r of results) { const b = byLang[r.lang] || (byLang[r.lang] = [0, 0]); b[1]++; if (r.ok) b[0]++; }
   console.log('\nScore: ' + pass + '/' + results.length + ' (' + Math.round((100 * pass) / Math.max(1, results.length)) + '%)');
   console.log('By language: ' + Object.entries(byLang).map(([l, [p, n]]) => `${l} ${p}/${n}`).join(' · '));
+  const byTask = {};
+  for (const r of results) { const c = CASES.find((x) => x[0] === r.id); const t = c ? taskOf(c) : 'other'; const b = byTask[t] || (byTask[t] = [0, 0]); b[1]++; if (r.ok) b[0]++; }
+  console.log('By task: ' + TASKS.filter((t) => byTask[t]).map((t) => `${t} ${byTask[t][0]}/${byTask[t][1]}`).join(' · '));
   console.log(`Latency p50 ${ms[Math.floor(ms.length / 2)] || 0} ms, p95 ${ms[Math.floor(ms.length * 0.95)] || 0} ms`);
   console.log(`Tokens in ${inTok}, out ${outTok} ≈ ₹${((inTok * RATES.in + outTok * RATES.out) / 1e6).toFixed(2)} (excl. GST)`);
   if (o.json) require('fs').writeFileSync(String(o.json), JSON.stringify(results, null, 1));
@@ -446,4 +490,4 @@ function report(results, o) {
 
 if (require.main === module) main().catch((e) => { console.error('eval failed:', e.message); process.exitCode = 1; });
 
-module.exports = { CASES, SMOKE, SNAP, evalSnapshot, score, actionOk, liveOrder, args, liveBase, liveKhata, planFromResponse, callLive, appLang };
+module.exports = { CASES, SMOKE, SNAP, STOCK_SEED, TASKS, taskOf, seedStock, evalSnapshot, score, actionOk, liveOrder, args, liveBase, liveKhata, planFromResponse, callLive, appLang };

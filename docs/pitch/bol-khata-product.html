@@ -53,6 +53,12 @@
   .cover .phone{ border-color:#000; box-shadow:0 24px 50px rgba(0,0,0,.45); }
   .cover .bottom{ position:absolute; left:15mm; right:15mm; bottom:14mm; display:flex; justify-content:space-between; align-items:flex-end; color:#cfe3d9; font-size:9.4pt; }
   .eval-row td:first-child{ font-weight:700; }
+  table.compact{ font-size:8.6pt; } table.compact td{ padding:1.4mm 2.6mm; } table.compact th{ padding:1.8mm 2.6mm; font-size:9pt; }
+  .compact-cards .card{ padding:3.5mm 4mm; font-size:9pt; line-height:1.35; } .compact-cards h3{ font-size:11.5pt; }
+  .stack{ display:grid; grid-template-columns:repeat(3,1fr); gap:3mm; margin-bottom:5mm; }
+  .stack > div{ background:var(--brand); color:#fff; border-radius:4mm; padding:3mm 3.5mm; }
+  .stack b{ display:block; font-family:'Baloo 2'; font-size:10.5pt; color:var(--saffron); margin-bottom:1mm; }
+  .stack span{ display:inline-block; background:rgba(255,255,255,.12); border-radius:99px; padding:.6mm 2.4mm; margin:.6mm .8mm .6mm 0; font-size:8.4pt; }
   .bar{ height:3mm; background:#e9e3d4; border-radius:99px; overflow:hidden; } .bar > i{ display:block; height:100%; background:linear-gradient(90deg,var(--brand-2),var(--brand)); border-radius:99px; }
   .flow{ display:flex; align-items:stretch; gap:2.5mm; }
   .flow .step{ flex:1; background:var(--card); border:1px solid var(--line); border-radius:4mm; padding:3.2mm; text-align:center; }
@@ -167,19 +173,22 @@
       <h3 style="margin-top:4mm">What it can do</h3>
       <p style="margin:0">Sales (paid / udhaar split), payments, edits, deletes, new customers, phone numbers, stock in / out / recount / threshold for many items, reminders with statements, remind-everyone, supplier orders, settings — and answer <b>any</b> question about the shop.</p>
     </div>
-    <div class="card"><h3>Live test · real Sarvam · 87 sentences</h3>
+    <div class="card"><h3>Live test · real Sarvam · 92 sentences</h3>
       <table>
-        <tr><th>Language</th><th>Score</th><th style="width:38%"></th></tr>
-        <tr class="eval-row"><td>Hindi (Devanagari)</td><td>13/13</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
-        <tr class="eval-row"><td>Marathi</td><td>5/5</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
-        <tr class="eval-row"><td>Tamil</td><td>5/5</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
-        <tr class="eval-row"><td>Bengali</td><td>4/4</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
-        <tr class="eval-row"><td>Gujarati</td><td>3/3</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
-        <tr class="eval-row"><td>English (Indian)</td><td>12/14</td><td><div class="bar"><i style="width:86%"></i></div></td></tr>
-        <tr class="eval-row"><td>Hinglish</td><td>35/43</td><td><div class="bar"><i style="width:81%"></i></div></td></tr>
-        <tr class="eval-row"><td><b>Total</b></td><td><b>77/87 · 89%</b></td><td><span class="muted" style="font-size:8.4pt">p50 0.73 s · p95 1.3 s</span></td></tr>
+        <tr><th>By task</th><th>Score</th><th style="width:34%"></th></tr>
+        <tr class="eval-row"><td>Questions about the shop</td><td>13/13</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+        <tr class="eval-row"><td>Refuses unsaid money</td><td>6/6</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+        <tr class="eval-row"><td>Entries &amp; payments</td><td>24/25</td><td><div class="bar"><i style="width:96%"></i></div></td></tr>
+        <tr class="eval-row"><td>Reminders &amp; supplier</td><td>8/9</td><td><div class="bar"><i style="width:89%"></i></div></td></tr>
+        <tr class="eval-row"><td>Stock (many items)</td><td>6/8</td><td><div class="bar"><i style="width:75%"></i></div></td></tr>
+        <tr class="eval-row"><td>Splits &amp; corrections</td><td>18/25</td><td><div class="bar"><i style="width:72%"></i></div></td></tr>
+        <tr><th>By language</th><th colspan="2">Score</th></tr>
+        <tr class="eval-row"><td>Marathi · Tamil · Bengali · Gujarati</td><td>17/17</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+        <tr class="eval-row"><td>Hindi · English</td><td>26/29</td><td><div class="bar"><i style="width:90%"></i></div></td></tr>
+        <tr class="eval-row"><td>Hinglish (hardest set)</td><td>36/46</td><td><div class="bar"><i style="width:78%"></i></div></td></tr>
+        <tr class="eval-row"><td><b>Total</b></td><td><b>79/92 · 86%</b></td><td><span class="muted" style="font-size:8.4pt">p50 0.76 s</span></td></tr>
       </table>
-      <p class="muted" style="font-size:8.4pt;margin:2mm 0 0">Run 13 Dec 2026 against the live site; up from 75% on the first run after prompt and server fixes. Several remaining “fails” were scorer mismatches.</p>
+      <p class="muted" style="font-size:8.2pt;margin:2mm 0 0">Run 13 Dec 2026 on the live site, stock switched on. The Hinglish set holds the hardest sentences (corrections, multi-step splits). Anything worked out or unsure waits for one tap.</p>
     </div>
   </div>
   <div class="quote hi" style="margin-top:5mm">“Verma ji ne 1200 ka saman liya, 500 diye, rest khate mein” → <b>Verma ji · sale ₹1,200 · paid ₹500 · udhaar ₹700</b> <span class="muted" style="font-size:9pt">— no fixed sentence lists; the model reasons.</span></div>
@@ -209,10 +218,10 @@
         </ul></div>
       <div class="card" style="margin-top:5mm"><h3>Tested like it's live</h3>
         <div class="grid2" style="gap:3mm">
-          <div class="stat"><div class="big">388</div><div class="lbl">unit tests (parser, AI checks, storage, limits, auth, stock)</div></div>
+          <div class="stat"><div class="big">391</div><div class="lbl">unit tests (parser, AI checks, storage, limits, auth, stock)</div></div>
           <div class="stat"><div class="big">189</div><div class="lbl">browser tests on a phone-sized screen, incl. offline &amp; error cases</div></div>
           <div class="stat"><div class="big">280+</div><div class="lbl">real shopkeeper sentences in the voice test set</div></div>
-          <div class="stat"><div class="big">87</div><div class="lbl">sentences run against live Sarvam, 7 languages</div></div>
+          <div class="stat"><div class="big">92</div><div class="lbl">sentences run against live Sarvam, 7 languages</div></div>
         </div></div>
       <div class="card" style="margin-top:5mm"><h3>Off-script safe</h3>
         <p style="margin:0">“Verma ji ne 500 <b>nahi</b> diye”, “kal denge”, “95 na?” (a question with a number), rent and bill talk — <b>nothing is saved</b>. The app says “ठीक है, कुछ नहीं लिखा” and shows what it heard.</p></div>
@@ -224,7 +233,15 @@
 <!-- 6 · TECH STACK & BUILD DEPTH -->
 <section class="page">
   <div class="pg-head"><div><div class="kicker">Beyond the APIs</div><h2>Tech stack &amp; build depth</h2></div><div class="crit"><span class="pill s">Judged: Build depth · 50%</span><br><span class="pill s" style="margin-top:1.5mm">Jury: Technical depth · 25%</span></div></div>
-  <table>
+  <div class="stack">
+    <div><b>AI · Sarvam</b><span>Saaras v4 (speech-to-text)</span><span>Sarvam-105B (reasoning)</span><span>Bulbul v3 (voice replies)</span></div>
+    <div><b>App</b><span>PWA · vanilla JS</span><span>Service worker (offline)</span><span>Chrome Web Speech (fallback)</span></div>
+    <div><b>Server</b><span>Node.js 22 · 0 runtime deps</span><span>Docker</span><span>Render (Singapore)</span></div>
+    <div><b>Data &amp; login</b><span>Supabase Postgres (Mumbai)</span><span>Supabase Auth</span><span>Google sign-in</span></div>
+    <div><b>Reach</b><span>WhatsApp click-to-chat</span><span>UPI deep links</span><span>PWA install</span></div>
+    <div><b>Quality</b><span>node:test (391)</span><span>Playwright (189)</span><span>Live Sarvam eval (92)</span></div>
+  </div>
+  <table class="compact">
     <tr><th style="width:22%">Layer</th><th style="width:38%">What we use</th><th>What we built on top</th></tr>
     <tr><td><b>Phone app</b></td><td>Installable PWA, vanilla JS, service worker, Chrome Web Speech</td><td>Silence detection, confirm cards with 3-s auto-save, offline queue with idempotent client ids, hi/en/mr/ta/bn/gu strings, Devanagari UI</td></tr>
     <tr><td><b>Server</b></td><td>Node 22, <b>zero runtime dependencies</b>, Docker on Render</td><td>Storage interface (JSON / Supabase), rate limits per shop &amp; network, daily AI budget, security headers, body limits, audio checks</td></tr>
@@ -235,7 +252,7 @@
     <tr><td><b>Identity</b></td><td>Supabase Auth · Google sign-in</td><td>JWT verified with Node crypto (JWKS), guest → account migration that keeps every entry</td></tr>
     <tr><td><b>Messaging</b></td><td>WhatsApp click-to-chat, UPI deep links</td><td>30-day statements, remind-everyone queue, supplier orders</td></tr>
   </table>
-  <div class="grid3" style="margin-top:6mm">
+  <div class="grid3 compact-cards" style="margin-top:4mm">
     <div class="card"><h3>Money logic</h3><p style="margin:0">“X ne 200 diye aur 200 udhaar” is one ₹400 purchase; a purchase paid on the spot never reduces old dues; “300 nahi 350” saves 350; “half / rest / baaki” are worked out — but anything derived waits for a tap.</p></div>
     <div class="card"><h3>Stock, separately</h3><p style="margin:0">Stock reads the khata, never writes it. On-hand is computed from movements, so turning stock off or on never changes anyone's udhaar. Units, Hindi aliases (cheeni / shakkar / चीनी).</p></div>
     <div class="card"><h3>Built with an agent team</h3><p style="margin:0">Architect, builders, voice-QA, feature tester, UX reviewer, security auditor and code reviewer agents — every change reviewed and tested before it shipped.</p></div>
@@ -344,8 +361,8 @@
   <div class="grid2">
     <div class="card">
       <div class="kicker">Round 1 — mentors use it themselves</div>
-      <div class="score"><div class="w">50%<small>Build depth</small></div><div>Own rules parser + Sarvam reasoning assistant + money validator; offline queue; Postgres with merge; limits &amp; budget; Google auth with guest migration; stock engine; 388 + 189 tests. <i>Page 6.</i></div></div>
-      <div class="score"><div class="w">20%<small>Live reliability</small></div><div>Six-step fallback ladder; nothing lost on errors; off-script inputs never save money; 89% on 87 live sentences. <i>Page 5.</i></div></div>
+      <div class="score"><div class="w">50%<small>Build depth</small></div><div>Own rules parser + Sarvam reasoning assistant + money validator; offline queue; Postgres with merge; limits &amp; budget; Google auth with guest migration; stock engine; 391 + 189 tests. <i>Page 6.</i></div></div>
+      <div class="score"><div class="w">20%<small>Live reliability</small></div><div>Six-step fallback ladder; nothing lost on errors; off-script inputs never save money; 86% on 92 live sentences (100% on questions and on refusing unsaid money). <i>Page 5.</i></div></div>
       <div class="score"><div class="w">15%<small>Voice-first</small></div><div>Every core task by voice — entries, questions, reminders, stock, supplier, settings, language. <i>Page 3.</i></div></div>
       <div class="score"><div class="w">15%<small>User fit</small></div><div>Kirana owner, hands busy, types slowly; voice turns 30 s into 3 s. <i>Page 2.</i></div></div>
     </div>

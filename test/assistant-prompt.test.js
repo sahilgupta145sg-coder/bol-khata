@@ -190,6 +190,7 @@ test('eval --live: demo khata + sentences against a local fake server, scored', 
       seen.push({ url: req.url, khata: req.headers['x-khata'], type: req.headers['content-type'], body: JSON.parse(body || '{}') });
       res.setHeader('Content-Type', 'application/json');
       if (req.url === '/api/reset') return res.end('{"ok":true}');
+      if (req.url.startsWith('/api/stock')) return res.end(JSON.stringify({ item: { id: 's_' + seen.length } }));
       res.end(JSON.stringify({ say: 'ok', ask: null, actions: [{ action: { type: 'ledger.sale', customer: { id: 'c_pinky', new_name: null }, total: 50, paid: 0, credit: 50, items: [], spoken: 'Pinky 50 udhaar' }, status: 'auto' }] }));
     });
   });
@@ -205,6 +206,7 @@ test('eval --live: demo khata + sentences against a local fake server, scored', 
   assert.deepStrictEqual(seen[0].body, { confirm: 'yes', demo: true });
   assert.match(seen[0].khata, /^[0-9a-f]{24}$/);
   assert.strictEqual(seen[0].type, 'application/json');
+  assert.ok(seen.some((x) => x.url === '/api/stock/settings' && x.body.enabled === true), 'stock turned on');
   const calls = seen.filter((x) => x.url === '/api/assistant');
   assert.strictEqual(calls.length, 2);
   assert.ok(calls.every((c) => c.khata === seen[0].khata && c.body.lang === 'hi' && typeof c.body.text === 'string'));
@@ -262,4 +264,56 @@ test('prompt + eval: bought-and-paid-now is one sale with credit 0, never a paym
   const want = pn[0][3];
   assert.strictEqual(EV.score(want, { say: '', ask: null, actions: [{ type: 'ledger.payment', customer: { id: 'c_verma' }, amount: 300 }] }).ok, false);
   assert.strictEqual(EV.score(want, { say: '', ask: null, actions: [{ type: 'ledger.sale', customer: { id: 'c_verma' }, total: 300, paid: 300, credit: 0, items: [] }] }).ok, true);
+});
+
+test('eval --live seeds the stock the answers assume, through the real server API', async () => {
+  const fs = require('fs'), os = require('os');
+  const { createApp } = require('../server.js');
+  const { createStorage } = require('../storage.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-evalstock-'));
+  const app = createApp({ storage: createStorage({ driver: 'json', dataDir: dir }), audioDir: path.join(dir, 'audio'), keys: {} });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + app.server.address().port;
+  try {
+    const khata = await EV.liveKhata(base);
+    await EV.seedStock(base, khata);
+    const st = await (await fetch(base + '/api/stock', { headers: { 'X-Khata': khata } })).json();
+    const item = (n) => st.items.find((i) => i.name === n);
+    for (const x of EV.STOCK_SEED) {
+      const it = item(x.name);
+      assert.ok(it, x.name);
+      assert.strictEqual(it.on_hand_display.replace(/^≈\s*/, '').toLowerCase().replace(/s$/, ''), (x.in_qty - x.out_qty) + ' ' + x.unit, x.name);
+      assert.strictEqual(String(it.last_in_at).slice(0, 10), new Date(x.in_date + 'T10:00:00+05:30').toISOString().slice(0, 10), x.name);
+    }
+    assert.strictEqual(item('cheeni').low, true);
+    assert.strictEqual(item('maggi').low, false);
+    // the snapshot the eval scores against says the same thing
+    const snap = EV.SNAP.stock.find((i) => i.name === 'cheeni');
+    assert.strictEqual(snap.on_hand, 3);
+    // the demo ledger is untouched by stock
+    const state = await (await fetch(base + '/api/state', { headers: { 'X-Khata': khata } })).json();
+    assert.strictEqual(state.customers.find((c) => c.id === 'c_verma').balance, EV.SNAP.customers.find((c) => c.id === 'c_verma').balance);
+  } finally { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('eval scoring: new customer + their sale, phone update via customer:{id}, edit by spoken old amount', () => {
+  const want = { actions: [{ type: 'ledger.sale', customer: 'new:Priya', total: 400, paid: 0, credit: 400 }] };
+  const plan = { say: '', ask: null, actions: [{ type: 'customer.add', name: 'Priya', phone: null }, { type: 'ledger.sale', customer: { id: null, new_name: 'Priya' }, total: 400, paid: 0, credit: 400, items: [] }] };
+  assert.strictEqual(EV.score(want, plan).ok, true);
+  plan.actions[0].name = 'Farhan';
+  assert.strictEqual(EV.score(want, plan).ok, false, 'adding somebody else is still an extra');
+  const upd = { actions: [{ type: 'customer.update', id: 'c_pinky', phone: '9876543210' }] };
+  assert.strictEqual(EV.score(upd, { say: '', ask: null, actions: [{ type: 'customer.update', customer: { id: 'c_pinky', name: 'Pinky' }, phone: '9876543210', name: null, aliases: null }] }).ok, true);
+  const e = EV.SNAP.entries_last_30d.find((x) => x.amount === 300) || EV.SNAP.entries_last_30d[0];
+  const ed = { actions: [{ type: 'ledger.edit', entry_id: 'whatever', amount: e.amount + 50, old: e.amount }] };
+  assert.strictEqual(EV.score(ed, { say: '', ask: null, actions: [{ type: 'ledger.edit', entry_id: e.id, amount: e.amount + 50 }] }).ok, true);
+  const other = EV.SNAP.entries_last_30d.find((x) => x.amount !== e.amount);
+  assert.strictEqual(EV.score(ed, { say: '', ask: null, actions: [{ type: 'ledger.edit', entry_id: other.id, amount: e.amount + 50 }] }).ok, false);
+});
+
+test('eval summary groups every case into a task', () => {
+  for (const c of EV.CASES) assert.ok(EV.TASKS.includes(EV.taskOf(c)), c[0]);
+  for (const t of EV.TASKS) assert.ok(EV.CASES.some((c) => EV.taskOf(c) === t), t);
+  assert.strictEqual(EV.taskOf(EV.CASES.find((c) => c[0] === 'neg1')), 'negations');
+  assert.strictEqual(EV.taskOf(EV.CASES.find((c) => c[0] === 'verma_rest')), 'splits & corrections');
 });
