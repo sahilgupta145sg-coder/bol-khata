@@ -76,13 +76,15 @@ test('unknown name -> new customer, never auto-saved', () => {
 test('queries and commands', () => {
   assert.strictEqual(parse('Rakesh Sharma ka kitna baaki hai').intent, 'balance_query');
   assert.strictEqual(parse('Rakesh Sharma ka kitna baaki hai').customer.id, 'c1');
-  assert.strictEqual(parse('aaj kitna udhaar gaya').intent, 'today_total');
-  assert.strictEqual(parse('sabse zyada kiska baaki hai').intent, 'top_dues');
+  // shop-level questions (BACKLOG P0-5): intent 'shop_query' + { metric, period }
+  assert.deepStrictEqual(parse('aaj kitna udhaar gaya').query, { metric: 'credit_given', period: 'today' });
+  assert.deepStrictEqual(parse('sabse zyada kiska baaki hai').query, { metric: 'top_due', period: 'all' });
   assert.strictEqual(parse('Pinky ko yaad dilao').intent, 'reminder');
   assert.strictEqual(parse('Pinky ko yaad dilao').customer.id, 'c3');
   assert.strictEqual(parse('pichla wala hatao').intent, 'undo');
-  assert.strictEqual(parse('aaj ka hisaab').intent, 'summary');
-  assert.strictEqual(parse('आज का हिसाब').intent, 'summary');
+  assert.deepStrictEqual(parse('aaj ka hisaab').query, { metric: 'summary', period: 'today' });
+  assert.deepStrictEqual(parse('आज का हिसाब').query, { metric: 'summary', period: 'today' });
+  assert.strictEqual(parse('आज का हिसाब').intent, 'shop_query');
 });
 
 test('yes / no', () => {

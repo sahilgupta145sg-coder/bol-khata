@@ -28,9 +28,10 @@
     <main id="view"></main>
 
     <nav class="tabs" aria-label="Sections">
-      <button data-tab="home" class="tab active"><span class="tab-icon">🎙️</span><span data-t="tab_home">Bolo</span></button>
-      <button data-tab="customers" class="tab"><span class="tab-icon">👥</span><span data-t="tab_customers">Grahak</span></button>
-      <button data-tab="settings" class="tab"><span class="tab-icon">⚙️</span><span data-t="tab_settings">Dukaan</span></button>
+      <button data-tab="home" class="tab active"><span class="tab-icon">🎙️</span><span data-t="tab_home">बोलो</span></button>
+      <button data-tab="customers" class="tab"><span class="tab-icon">👥</span><span data-t="tab_customers">ग्राहक</span></button>
+      <button data-tab="stock" class="tab hidden"><span class="tab-icon">📦</span><span data-t="tab_stock">स्टॉक</span></button>
+      <button data-tab="settings" class="tab"><span class="tab-icon">⚙️</span><span data-t="tab_settings">दुकान</span></button>
     </nav>
   </div>
 
@@ -38,6 +39,9 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="/parser.js"></script>
+  <script src="/answers.js"></script>
+  <script src="/stockparse.js"></script>
+  <script src="/auth.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

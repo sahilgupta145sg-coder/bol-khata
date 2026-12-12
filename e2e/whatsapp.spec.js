@@ -19,7 +19,7 @@ test('Devanagari reminder command works', async ({ page }) => {
 test('no phone yet: asks for the number instead of failing', async ({ page }) => {
   await openDemo(page);
   await say(page, 'Pinky ko reminder bhejo');
-  expect(await stage(page)).toMatch(/NUMBER/i);
+  expect(await stage(page)).toMatch(/नंबर/);
   await expect(page.locator('#stage [data-act="speak-number"]')).toHaveCount(1);
 });
 

@@ -27,6 +27,8 @@ module.exports = defineConfig({
     permissions: ['microphone'],
     launchOptions: {
       args: [
+        // tests must stay silent on the developer's Mac (speech replies are not asserted by sound)
+        '--mute-audio',
         '--use-fake-ui-for-media-stream',
         '--use-fake-device-for-media-stream',
         '--use-file-for-fake-audio-capture=' + path.join(__dirname, 'e2e/fixtures/fake_voice.wav')

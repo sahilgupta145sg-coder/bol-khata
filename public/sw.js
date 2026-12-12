@@ -1,6 +1,6 @@
 // Offline shell: the app opens even with no internet; entries queue until online.
-const CACHE = 'bolkhata-v5';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/parser.js', '/icon.svg', '/manifest.webmanifest'];
+const CACHE = 'bolkhata-v13';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/parser.js', '/answers.js', '/stockparse.js', '/auth.js', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -11,6 +11,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/audio/')) return;
+  // Never cache other sites, or any address with a query (e.g. the Google sign-in return "/?code=…").
+  if (url.origin !== self.location.origin || url.search) return;
   // network first (fresh code), cache as fallback (offline)
   e.respondWith(
     fetch(e.request).then((res) => {

@@ -12,7 +12,7 @@ test('notEntry (hi): "Verma ji ne 500 nahi diye" shows a note, no card, nothing 
   await say(page, 'Verma ji ne 500 nahi diye', 1500);
   const st = page.locator('#stage');
   await expect(st.locator('.not-entry')).toBeVisible();
-  await expect(st).toContainText('kuch nahi likha');
+  await expect(st).toContainText('कुछ नहीं लिखा');
   await expect(st).toContainText('Verma ji ne 500 nahi diye');
   await expect(st).toContainText('₹500');                      // the amount that was heard, from the parse
   await expect(st.locator('[data-act="confirm"]')).toHaveCount(0);
@@ -71,7 +71,7 @@ test('speech alternatives: if any guess says "nahi diye", nothing is saved (even
   await openDemo(page);
   await sayAlts(page, ['Verma ji ne 500 diye', 'Verma ji ne 500 nahi diye']);
   await expect(page.locator('#stage .not-entry')).toBeVisible();
-  await expect(page.locator('#stage')).toContainText('kuch nahi likha');
+  await expect(page.locator('#stage')).toContainText('कुछ नहीं लिखा');
   await page.waitForTimeout(4500);
   expect(await balance(page, 'Verma ji')).toBe(DEMO['Verma ji']);
 });

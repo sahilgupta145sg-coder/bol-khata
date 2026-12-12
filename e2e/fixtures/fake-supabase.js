@@ -34,7 +34,11 @@ function createFakeSupabase({ key = 'test-secret-key', table = 'khata' } = {}) {
         if (sel[0] === '*') return { ...r };
         const o = {}; for (const k of sel) o[k] = r[k]; return o;
       };
-      const match = (r) => (eq('id') === null || r.id === eq('id')) && (eq('version') === null || String(r.version) === eq('version'));
+      const ownerQ = q.get('owner_user_id');
+      const ownerOk = (r) => ownerQ === null || (ownerQ === 'is.null' ? !r.owner_user_id : ownerQ.startsWith('eq.') && r.owner_user_id === ownerQ.slice(3));
+      const match = (r) => (eq('id') === null || r.id === eq('id')) && (eq('version') === null || String(r.version) === eq('version')) && ownerOk(r);
+      // unique(owner_user_id), like the real table
+      const ownerTaken = (u, id) => !!u && [...rows.values()].some((r) => r.owner_user_id === u && r.id !== id);
 
       if (req.method === 'GET') {
         let list = [...rows.values()].filter(match).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -44,12 +48,13 @@ function createFakeSupabase({ key = 'test-secret-key', table = 'khata' } = {}) {
       }
       if (req.method === 'POST') {
         if (!body || !body.id) return json(400, { message: 'id required' });
-        if (rows.has(body.id)) return json(409, { message: 'duplicate key' });
-        rows.set(body.id, { id: body.id, data: body.data, version: body.version || 1, updated_at: new Date().toISOString() });
+        if (rows.has(body.id) || ownerTaken(body.owner_user_id, body.id)) return json(409, { message: 'duplicate key' });
+        rows.set(body.id, { id: body.id, data: body.data, version: body.version || 1, owner_user_id: body.owner_user_id || null, updated_at: new Date().toISOString() });
         return json(201);
       }
       if (req.method === 'PATCH') {
         const hit = [...rows.values()].filter(match);
+        if (body && body.owner_user_id && hit.some((r) => ownerTaken(body.owner_user_id, r.id))) return json(409, { message: 'duplicate key' });
         for (const r of hit) Object.assign(r, body, { updated_at: new Date().toISOString() });
         return json(200, hit.map(pick));
       }

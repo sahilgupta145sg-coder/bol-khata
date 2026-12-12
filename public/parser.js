@@ -155,7 +155,9 @@
     ['chauhattar', 74], ['pachhattar', 75], ['chhihattar', 76], ['satattar', 77], ['athattar', 78], ['unasi', 79],
     ['assi', 80], ['ikyasi', 81], ['bayasi', 82], ['tirasi', 83], ['chaurasi', 84], ['pachasi', 85], ['chhiyasi', 86],
     ['sattasi', 87], ['athasi', 88], ['navasi', 89], ['nabbe', 90], ['ikyanve', 91], ['banave', 92], ['tiranave', 93],
-    ['chauranave', 94], ['pachanave', 95], ['chhiyanave', 96], ['sattanave', 97], ['atthanave', 98], ['ninyanave', 99]
+    ['chauranave', 94], ['pachanave', 95], ['chhiyanave', 96], ['sattanave', 97], ['atthanave', 98], ['ninyanave', 99],
+    // other Indian languages a shop mixes in: Marathi "shambhar" = 100
+    ['shambhar', 100]
   ];
   const EN_NUMBERS = [
     ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9],
@@ -169,11 +171,11 @@
     const c = canonical(w);
     if (c && !NUMBER_WORDS.has(c)) NUMBER_WORDS.set(c, n);
   }
-  const MULTIPLIERS = new Map([['sau', 100], ['so', 100], ['hundred', 100], ['hajar', 1000], ['hjar', 1000], ['thousand', 1000], ['lakh', 100000], ['lac', 100000], ['lack', 100000]].map(([w, n]) => [canonical(w), n]));
+  const MULTIPLIERS = new Map([['sau', 100], ['so', 100], ['sho', 100], ['hundred', 100], ['hajar', 1000], ['hjar', 1000], ['thousand', 1000], ['lakh', 100000], ['lac', 100000], ['lack', 100000]].map(([w, n]) => [canonical(w), n]));
   // fractions that modify the number that follows: saadhe teen = 3.5, sava do = 2.25, paune paanch = 4.75
   const FRACTION_PREFIX = new Map([['sadhe', 0.5], ['sarhe', 0.5], ['sade', 0.5], ['sava', 0.25], ['sauva', 0.25], ['paune', -0.25], ['pone', -0.25]].map(([w, n]) => [canonical(w), n]));
   // fractions that are numbers on their own
-  const FRACTION_WORDS = new Map([['dedh', 1.5], ['derh', 1.5], ['dhai', 2.5], ['adhai', 2.5], ['dhaai', 2.5]].map(([w, n]) => [canonical(w), n]));
+  const FRACTION_WORDS = new Map([['dedh', 1.5], ['derh', 1.5], ['dodh', 1.5], ['dhai', 2.5], ['adhai', 2.5], ['dhaai', 2.5]].map(([w, n]) => [canonical(w), n]));
 
   const UNITS = makeSet(['kilo', 'kg', 'kilogram', 'gram', 'gm', 'grams', 'litre', 'liter', 'ltr', 'litar', 'packet', 'paket', 'paiket', 'pack', 'dozen', 'darjan', 'piece', 'pcs', 'pis', 'peti', 'bori', 'bottle', 'botal', 'dibba', 'dabba', 'box'], true);
   const MONEY = makeSet(['rupaye', 'rupay', 'rupiya', 'rupees', 'rupee', 'rs', 'rupe', 'rupaiya'], true);
@@ -182,7 +184,7 @@
     payment: makeSet(['diye', 'diya', 'die', 'dia', 'jama', 'paid', 'payment', 'mile', 'mila', 'chukaya', 'chukaye', 'chuka', 'vapas', 'wapas', 'lautaye', 'aaye', 'received', 'bhare', 'bhara', 'gave', 'given', 'returned', 'repaid', 'chukta', 'clear', 'cleared', 'bheje', 'bheja', 'bhejaa', 'bhejo', 'transfer', 'transferred', 'sent', 'mila', 'aaya', 'aaye', 'aya', 'pays', 'paying', 'gives', 'deposited', 'settled',
       // UPI apps and "aa gaya": money came in. 'pay' alone ("200 pay kiye"), 'got 500 from'
       'pay', 'paytm', 'gpay', 'phonepe', 'phonpe', 'fonpe', 'bhim', 'aagaya'], true),
-    query: makeSet(['kitna', 'kitne', 'kitni', 'kiska', 'kiske', 'kiski', 'kaun', 'balance', 'bakaya', 'bacha', 'batao', 'bataiye']),
+    query: makeSet(['kitna', 'kitne', 'kitni', 'kiska', 'kiske', 'kiski', 'kaun', 'balance', 'bakaya', 'bacha', 'batao', 'bataiye', 'much', 'many']),
     reminder: makeSet(['yaad', 'yad', 'remind', 'reminder', 'remainder', 'rimaindar', 'rimainder', 'riminder', 'tagada', 'takaja'], true),
     undo: makeSet(['hatao', 'hata', 'hatado', 'mitao', 'mita', 'delete', 'galti', 'pichla', 'pichli', 'pichhla'], true),
     summary: makeSet(['hisaab', 'hisab', 'summary', 'report'], true),
@@ -207,7 +209,9 @@
     // English: commands, pronouns, helpers and linking words
     'give', 'add', 'put', 'write', 'mark', 'enter', 'record', 'take', 'make', 'for', 'from', 'of', 'on', 'at', 'in', 'into', 'a', 'an', 'it', 'its', 'that', 'this', 'with', 'by', 'as', 'so', 'then', 'which', 'who', 'what',
     'i', 'me', 'my', 'he', 'she', 'his', 'her', 'him', 'they', 'them', 'their', 'we', 'us', 'our', 'you', 'your', 'has', 'have', 'had', 'was', 'were', 'will', 'would', 'should', 'just', 'also', 'still', 'now', 'yesterday', 'kindly',
-    'account', 'worth', 'more', 'rest', 'remaining', 'left', 'balance', 'total', 'amount', 'money', 'items', 'goods', 'groceries', 'stuff', 'things', 'today']);
+    'account', 'worth', 'more', 'rest', 'remaining', 'left', 'balance', 'total', 'amount', 'money', 'items', 'goods', 'groceries', 'stuff', 'things', 'today',
+    // English questions and requests: "How much does Abdul owe", "send reminder to Verma ji"
+    'how', 'much', 'many', 'does', 'did', 'when', 'where', 'why', 'whom', 'whose', 'send', 'show', 'check', 'please']);
   // Pronouns in all their forms (जिसमें, जिसने, उसने, उनको, इसमें, आपने ...): generated, so none slips through
   const FUNCTION = (() => {
     const bases = ['jis', 'jin', 'jinh', 'kis', 'kin', 'kinh', 'us', 'un', 'unh', 'is', 'in', 'inh', 'mujh', 'tujh', 'ham', 'hum', 'tum', 'aap', 'ap', 'mai', 'main', 'mein', 'me', 'wah', 'vah', 'woh', 'voh', 'vo', 'wo', 'yah', 'yeh', 'ye', 'koi', 'kuch', 'sab', 'apn', 'mer', 'ter', 'hamar', 'tumhar', 'uss', 'iss', 'jiss', 'kiss'];
@@ -297,9 +301,12 @@
       let nv = numberValueOf(tok);
       // "likh do" / "kar do": imperative, not the number 2
       if (nv && tok.c === 'do' && k > 0 && DO_VERBS.has(tokens[k - 1].raw)) nv = null;
+      // English "how much do / what do / why do / where do": the helper verb, not the number 2
+      if (nv && tok.c === 'do' && k > 0 && ['much', 'many', 'what', 'why', 'where', 'when', 'how', 'i', 'you', 'they', 'we'].includes(tokens[k - 1].raw.toLowerCase())) nv = null;
       // "ok so Rakesh ..." / "2k": 'so' and 'k' only multiply a number said just before them
       if (!nv && tok.c === 'k' && g && g.hasNum && g.current) nv = { kind: 'mul', v: 1000 };
-      if (nv && nv.kind === 'mul' && tok.c === 'so' && !(g && g.hasNum && g.current)) nv = null;
+      // (Bengali "panch sho" = 500 follows the same rule)
+      if (nv && nv.kind === 'mul' && (tok.c === 'so' || tok.c === 'sho') && !(g && g.hasNum && g.current)) nv = null;
       // English "one fifty" = 150, "two twenty five" = 225
       if (nv && nv.kind === 'num' && g && g.enDigit && g.current >= 1 && g.current <= 9 && EN_NUMBER_SET.has(tok.c) && nv.v >= 10 && nv.v < 100) {
         g.current = g.current * 100 + nv.v; g.enDigit = false; g.digits += String(nv.v);
@@ -478,6 +485,81 @@
   }
   function titleCase(words) { return words.map((w) => (hasDevanagari(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(' '); }
 
+  // ---------------------------------------------------------------------------
+  // 6b. Shop-level questions (BACKLOG P0-5), answered from the shop's own entries with no AI:
+  //     "aaj kitna udhaar diya", "is mahine kitna paisa aaya", "kul kitna baaki", "sabse zyada baaki kiska",
+  //     "kisne sabse lambe samay se nahi diya", "How much money came in this week?"
+  //     -> result.intent 'shop_query', result.query = { metric, period } (see the contract at the top).
+  // ---------------------------------------------------------------------------
+  const WEEKDAYS = ['somvar', 'somvaar', 'mangalvar', 'mangalvaar', 'mangalwar', 'budhvar', 'budhvaar', 'budhwar', 'guruvar', 'guruvaar', 'brihaspativar', 'shukravar', 'shukravaar',
+    'shukrawar', 'shanivar', 'shanivaar', 'shaniwar', 'ravivar', 'ravivaar', 'raviwar', 'itvar', 'itwar', 'etvaar',
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const SQ = {
+    ask: makeSet(['kitna', 'kitne', 'kitni', 'kitana', 'how', 'much', 'what', 'batao', 'bataiye', 'bataao', 'bolo', 'dikhao', 'show', 'kya', 'total', 'kul']),
+    who: makeSet(['kisne', 'kiska', 'kiske', 'kiski', 'kisko', 'kis', 'kaun', 'kaunsa', 'kinhone', 'who', 'whose', 'which']),
+    summary: makeSet(['hisaab', 'hisab', 'summary', 'report'], true),
+    yesterday: makeSet(['kal', 'yesterday', 'yesterdays']),
+    today: makeSet(['aaj', 'aj', 'today', 'todays']),
+    week: makeSet(['hafte', 'hafta', 'haftay', 'hapte', 'saptah', 'week', 'weeks', 'weekly'], true),
+    month: makeSet(['mahine', 'mahina', 'mahinay', 'month', 'months', 'monthly'], true),
+    prev: makeSet(['pichle', 'pichhle', 'pichla', 'pichhla', 'pichli', 'pichhli', 'last', 'previous', 'past']),
+    due: makeSet(['baaki', 'baki', 'bakaya', 'baqaya', 'due', 'dues', 'owe', 'owes', 'owed', 'outstanding', 'pending', 'lena', 'lene', 'balance']),
+    credit: makeSet(['udhaar', 'udhar', 'udhari', 'credit'], true),
+    give: makeSet(['diya', 'diye', 'die', 'dia', 'gaya', 'gaye', 'gya', 'gye', 'gayi', 'likha', 'likhe', 'likhi', 'gave', 'given', 'give', 'chadha', 'chadhaya']),
+    pay: makeSet(['jama', 'aaya', 'aaye', 'aya', 'aayi', 'aagaya', 'mila', 'mile', 'mili', 'collection', 'collect', 'collected', 'vasooli', 'wasooli', 'vasuli', 'wasuli',
+      'received', 'came', 'payment', 'payments', 'paid', 'recovery', 'chukaya', 'chukaye', 'kalekshan', 'kolekshan', 'kalekshn']),
+    money: makeSet(['paisa', 'paise', 'money', 'cash', 'rupaye', 'rupay', 'rupees']),
+    total: makeSet(['kul', 'total', 'sab', 'saara', 'sara', 'overall', 'milake', 'milakar', 'market', 'bazaar', 'bajar', 'all', 'entire', 'sabka', 'sabhi', 'everyone', 'altogether']),
+    top: makeSet(['sabse', 'sabsay', 'most', 'maximum', 'max', 'highest', 'biggest', 'top', 'zyada', 'jyada', 'jada', 'bada', 'badi', 'bade']),
+    long: makeSet(['lambe', 'lamba', 'lambi', 'longest', 'oldest', 'long', 'purana', 'purane', 'puraana', 'dino', 'dinon', 'arse', 'samay', 'time']),
+    settle: makeSet(['clear', 'cleared', 'chukta', 'khatam', 'settle', 'settled']),
+    goods: makeSet(['bika', 'bike', 'biki', 'bikta', 'sold', 'sell', 'item', 'items', 'product', 'products', 'maal', 'stock']),
+    weekday: makeSet(WEEKDAYS),
+    // arrival verbs: money when asked "kitna", a visit when asked "kaun"
+    arrive: makeSet(['aaya', 'aaye', 'aya', 'aayi', 'aagaya', 'came'])
+  };
+  // words of a shop-level question that are never part of a customer's name
+  const SQ_STOP = makeSet(['hafte', 'hafta', 'mahine', 'mahina', 'week', 'month', 'saptah', 'collection', 'kalekshan', 'vasooli', 'wasooli', 'samay', 'lambe', 'lamba', 'longest', 'oldest', 'yesterday', 'came', 'much', 'many', 'do', 'does', 'did', 'send'].concat(WEEKDAYS));
+
+  function periodOf(tokens) {
+    const at = (set) => tokens.findIndex((t) => set.has(t.raw));
+    const before = (i) => tokens.slice(Math.max(0, i - 2), i).some((t) => SQ.prev.has(t.raw));
+    const prevC = (i) => (i > 0 ? tokens[i - 1].c : '');
+    // "ab tak", "abhi tak", "aaj tak", "so far", "till now", "ever": everything so far
+    if (tokens.some((t, i) => (t.c === 'tak' && ['ab', 'abhi', 'aj'].includes(prevC(i))) || (t.c === 'far' && prevC(i) === 'so') || (t.c === 'nov' && ['til', 'until'].includes(prevC(i))) || t.c === 'ever')) return 'all';
+    const w = at(SQ.week); if (w >= 0) return before(w) ? 'last_week' : 'this_week';
+    const m = at(SQ.month); if (m >= 0) return before(m) ? 'last_month' : 'this_month';
+    if (at(SQ.yesterday) >= 0) return 'yesterday';
+    if (at(SQ.today) >= 0) return 'today';
+    return null;
+  }
+
+  function shopQueryOf(tokens) {
+    const has = (set) => tokens.some((t) => set.has(t.raw));
+    if (numberGroups(tokens).some((g) => g.value >= 10)) return null;      // an amount was said: not a shop question
+    if (has(SQ.settle)) return null;                                         // "poora hisaab clear" is a payment
+    if (has(GOODS) || has(SQ.goods)) return null;                            // "kaunsa saman sabse zyada bika": about stock, not money
+    if (!(has(SQ.ask) || has(SQ.who) || has(SQ.summary))) return null;
+    // a weekday ("Mangalvaar ko ...") is a period the shop answers cannot express: leave it a question
+    if (has(SQ.weekday)) return null;
+    const period = periodOf(tokens);
+    const credit = has(SQ.credit);
+    // "kaun kaun aaya" = who came to the shop (visits), not money; "kitna aaya" / "paise aaye" is money
+    const arrivalOnly = tokens.filter((t) => SQ.pay.has(t.raw)).every((t) => SQ.arrive.has(t.raw));
+    const payWord = has(SQ.pay) && !(arrivalOnly && has(SQ.who) && !has(SQ.money) && !tokens.some((t) => ['kitna', 'kitne', 'kitni', 'kitana', 'much'].includes(t.c)));
+    const pay = payWord || (has(SQ.money) && has(SQ.give) && !credit);   // "aaj kitne paise diye logon ne"
+    let metric = null;
+    if (has(SQ.long) && (has(SQ.who) || has(SQ.top))) metric = 'longest_unpaid';
+    else if (has(SQ.top) && (has(SQ.who) || has(SQ.due) || credit)) metric = 'top_due';
+    else if (has(SQ.summary) || (credit && pay)) metric = 'summary';
+    else if (pay) metric = 'payments_received';
+    else if (credit && (has(SQ.give) || period)) metric = 'credit_given';
+    else if (has(SQ.total) && (has(SQ.due) || credit)) metric = 'total_due';
+    if (!metric) return null;
+    const flow = ['credit_given', 'payments_received', 'summary'].includes(metric);
+    return { metric, period: flow ? period || 'today' : 'all' };
+  }
+
   function detectIntent(tokens, hasAmount, phoneDigits) {
     const has = (set) => tokens.some((t) => set.has(t.raw));
     const raws = tokens.map((t) => t.c);
@@ -486,7 +568,9 @@
     if (has(KW.reminder)) return 'reminder';
     if (!hasAmount && tokens.some((t) => MSG_WORDS.has(t.raw))) return 'reminder';      // "Verma ji ko message / WhatsApp bhejo"
     if (has(KW.summary) && !hasAmount && !has(KW.payment) && !has(KW.credit)) return 'summary';
-    if (has(KW.query) && !hasAmount) {
+    // "What does Abdul owe?", "kya Verma ji ka kuch baaki hai": a question about one customer's dues
+    const asksDue = tokens.some((t) => ['what', 'how', 'kya'].includes(t.raw.toLowerCase()) || t.c === 'kya') && tokens.some((t) => SQ.due.has(t.raw));
+    if ((has(KW.query) || asksDue) && !hasAmount) {
       if (has(KW.top)) return 'top_dues';
       if (has(KW.today)) return 'today_total';
       return 'balance_query';
@@ -573,6 +657,14 @@
       result.intent = 'payment'; result.flags.fullPayment = true;
     }
 
+    // shop-level question: "aaj kitna udhaar diya", "kul kitna baaki", "who owes the most" (no amount, nobody named)
+    if (result.amount == null && !result.flags.fullPayment && !['undo', 'reminder', 'add_phone'].includes(result.intent)) {
+      const q = shopQueryOf(tokens) ||
+        (result.intent === 'top_dues' ? { metric: 'top_due', period: 'all' } : result.intent === 'today_total' ? { metric: 'summary', period: 'today' } :
+          result.intent === 'summary' ? { metric: 'summary', period: periodOf(tokens) || 'today' } : null);
+      if (q) { result.intent = 'shop_query'; result.query = q; }
+    }
+
     // "Kisne sabse lambe samay se paise nahi diye?" is a question, not an entry: no amount + a question word
     const QWORDS = ['kisne', 'kisko', 'kiska', 'kiski', 'kiske', 'kaun', 'kab', 'kitna', 'kitne', 'kitni', 'kya', 'kaise', 'kyun', 'kyon', 'who', 'when', 'how', 'what', 'which', 'whom'];
     if (['credit', 'payment'].includes(result.intent) && result.amount == null && !result.flags.fullPayment && tokens.some((t) => QWORDS.includes(t.c) || QWORDS.includes(t.raw))) {
@@ -598,7 +690,7 @@
       const t = tokens[k];
       if (!span.length && (KW.credit.has(t.raw) || KW.payment.has(t.raw))) break;   // nothing after "udhaar"/"diye" is a name
       if (isFunctionWord(t)) { if (span.length) break; continue; }
-      const stop = numberIdx.has(k) || isKeyword(t.raw) || PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || CONFIRM.has(t.raw) || DENY.has(t.raw) || REPEAT.has(t.c) || GOODS.has(t.raw) || KW.total.has(t.raw) || KW.full.has(t.raw) || PURCHASE.has(t.raw) || UNITS.has(t.raw);
+      const stop = numberIdx.has(k) || isKeyword(t.raw) || PARTICLES.has(t.raw) || HONORIFICS.has(t.raw) || CONFIRM.has(t.raw) || DENY.has(t.raw) || REPEAT.has(t.c) || GOODS.has(t.raw) || KW.total.has(t.raw) || KW.full.has(t.raw) || PURCHASE.has(t.raw) || UNITS.has(t.raw) || SQ_STOP.has(t.raw);
       if (stop) { if (span.length) break; continue; }
       if (!span.length) spanStart = k;
       span.push(t.raw); spanEnd = k;
@@ -622,7 +714,7 @@
     const nextTok = tokens[spanEnd + 1];
     // later in a sentence a NEW name needs "ne"/"ko" right after it ("... aur Guddu ne 100 diye")
     const followedByMarker = !!nextTok && (opts.laterClause ? ['ne', 'ko'].includes(nextTok.c) || HONORIFICS.has(nextTok.raw) : CASE_MARKERS.includes(nextTok.c) || HONORIFICS.has(nextTok.raw) || !!numberValueOf(nextTok));
-    const nameIntents = ['credit', 'payment', 'balance_query', 'reminder', 'add_phone', 'unknown'];
+    const nameIntents = ['credit', 'payment', 'balance_query', 'reminder', 'add_phone', 'unknown', 'shop_query'];
     if (span.length && nameIntents.includes(result.intent)) {
       let m = matchCustomer(span, customers);
       // "Pinky didi kal wali" -> prefer the shortest start that is a known customer
@@ -644,6 +736,16 @@
         }
         result.newNameAtStart = atStart;
         result.newNameMarked = followedByMarker;
+      }
+    }
+
+    // "Verma ji ne aaj kitna diya" names a known customer: that is their balance, not the shop's.
+    // A new-looking name in a shop question ("is Hafte") is never a customer.
+    if (result.intent === 'shop_query') {
+      if (result.customer || (result.flags.ambiguous && !result.flags.nearMatch)) { result.intent = 'balance_query'; delete result.query; }
+      else {
+        result.customer = null; result.candidates = []; result.newName = null;
+        result.flags = Object.assign({}, result.flags, { ambiguous: false, nearMatch: false, newCustomer: false });
       }
     }
 
@@ -678,6 +780,17 @@
     } else if (['credit', 'payment'].includes(result.intent) && (unsaid.caution || /\?/.test(text))) {
       // a real entry said next to a no / promise / question: show the card, never auto-save
       result.confidence = Math.min(result.confidence, 0.6); result.flags.caution = true;
+    }
+    // a "kitna baaki / kaun" question with nobody named: the whole shop's dues, or a general question
+    // (never a one-customer balance with no customer, never a name made of a weekday)
+    if (result.intent === 'balance_query' && !result.customer && !(result.flags.ambiguous && result.candidates.length > 1)) {
+      const weekday = tokens.some((t) => SQ.weekday.has(t.raw));
+      if (!weekday && !result.newName && tokens.some((t) => SQ.due.has(t.raw))) {
+        result.intent = 'shop_query'; result.query = { metric: 'total_due', period: 'all' }; result.confidence = 0.9;
+      } else if (weekday || !tokens.some((t) => SQ.due.has(t.raw))) {
+        result.intent = 'question'; result.newName = null; result.candidates = []; result.confidence = 0.9;
+        result.flags = Object.assign({}, result.flags, { newCustomer: false, ambiguous: false });
+      }
     }
     return result;
   }
@@ -1108,7 +1221,312 @@
     return bestScore >= 0.75 ? best : null;
   }
 
+  // ---------------------------------------------------------------------------
+  // 9. Checking an AI read (ADR 002 §4.4–4.5)
+  // The AI reads the sentence first when keys are on; this decides whether its read may be used.
+  // Every rupee must trace back to what was spoken, every person must be a known customer or a
+  // name that was clearly heard, and the rules' "not an entry" verdict always wins (invariants 2, 4).
+  // ---------------------------------------------------------------------------
+  const AI_INTENTS = new Set(['entries', 'balance_query', 'today_total', 'top_dues', 'reminder', 'add_phone', 'undo', 'summary',
+    'set_language', 'set_shop_name', 'help', 'question', 'stock', 'unknown']);
+  const AI_TYPES = new Set(['credit', 'payment', 'cash_for_goods']);
+  const PRONOUNS = new Set(['usne', 'unhone', 'unhon', 'usko', 'unko', 'uska', 'unka', 'uski', 'unki', 'uske', 'unke', 'woh', 'wo', 'vo', 'vah', 've',
+    'isne', 'inhone', 'iska', 'inka', 'jisne', 'jiske', 'jinhone', 'he', 'she', 'him', 'her', 'his', 'they', 'them', 'their'].map(canonical));
+  const GENERIC_GOODS = /^(goods|items?|saman|samaan|stuff|groceries|things|sauda|माल|सामान)$/i;
+  const cents = (v) => Math.round(Number(v) * 100);
+
+  // Amounts the sentence allows: each spoken number, any two added or subtracted, half of one.
+  function allowedAmounts(text) {
+    const spoken = numberGroups(tokenize(text)).map((g) => g.value).filter((v) => v > 0);
+    const allowed = new Set(spoken.map(cents)), pairSums = new Set(spoken.map(cents)), literal = new Set(spoken.map(cents));
+    spoken.forEach((a, i) => spoken.forEach((b, j) => {
+      if (i === j) return;
+      if (a > b) allowed.add(cents(a - b));
+      if (i < j) { allowed.add(cents(a + b)); pairSums.add(cents(a + b)); }
+    }));
+    for (const a of spoken) allowed.add(cents(a / 2));               // "aadha diya": half of a spoken amount
+    return { spoken, allowed, pairSums, literal };
+  }
+
+  // accents: b/v and s/sh swap in speech ("Barma" = Verma, "Sarma" = Sharma); "Bermaji" has ji glued on
+  function accentFold(w) {
+    let c = canonical(w);
+    if (c.length > 4) c = c.replace(/(ji|jee|je)$/, '');
+    return c.replace(/b/g, 'v').replace(/sh/g, 's').replace(/h/g, '');
+  }
+  function nameSimilarity(a, b) {
+    const fa = accentFold(a), fb = accentFold(b);
+    if (!fa || !fb) return similarity(a, b);
+    // same consonants once b/v and s/sh are folded ("Barma" ~ "Verma"): as strong as a spelling variant
+    const ka = fa[0] + fa.slice(1).replace(/[aeiouy]/g, ''), kb = fb[0] + fb.slice(1).replace(/[aeiouy]/g, '');
+    const folded = ka.length >= 3 && ka === kb ? 0.9 : (1 - lev(fa, fb) / Math.max(fa.length, fb.length)) * 0.97;
+    return Math.max(similarity(a, b), folded);
+  }
+  function nameWords(s) { return wordsOf(String(s || '')).filter((w) => !HONORIFICS.has(w)); }
+  // was every (non-honorific) word of this name actually in the transcript?
+  function heardName(name, toks) {
+    const ws = nameWords(name);
+    return ws.length > 0 && ws.every((w) => toks.some((t) => nameSimilarity(w, t.raw) >= 0.72));
+  }
+  // how well a heard name fits one customer (any of its names / aliases)
+  function nameFit(name, customer) {
+    const ws = nameWords(name);
+    if (!ws.length || !customer) return 0;
+    let best = scoreCustomer(ws, customer);
+    for (const ns of nameStrings(customer)) {
+      const nw = wordsOf(ns).filter((w) => !HONORIFICS.has(w));
+      if (!nw.length) continue;
+      const avg = ws.reduce((a, sw) => a + Math.max(...nw.map((x) => nameSimilarity(sw, x))), 0) / ws.length;
+      best = Math.max(best, avg, nameSimilarity(ws.join(''), nw.join('')));
+    }
+    return Math.min(1, best);
+  }
+  // a phrase ("paanch so") appears word for word in the transcript (spelling-tolerant)
+  function saidInText(phrase, toks) {
+    const p = tokenize(phrase).map((t) => t.c).filter(Boolean);
+    if (!p.length) return false;
+    for (let i = 0; i + p.length <= toks.length; i++) {
+      if (p.every((w, j) => toks[i + j].c === w || (w.length >= 3 && similarity(toks[i + j].c, w) >= 0.8))) return true;
+    }
+    return false;
+  }
+  const isPronoun = (s) => { const ws = String(s || '').trim().split(/\s+/).filter(Boolean); return ws.length > 0 && ws.length <= 2 && ws.every((w) => PRONOUNS.has(canonical(w)) || HONORIFICS.has(w)); };
+  const custRef = (c, score) => ({ id: c.id, name: c.display_name, score: Math.round(score * 100) / 100 });
+
+  // validateAiRead(ai, transcript, customers, opts)
+  //   ai: AI read v2 (customer_ref / name_as_spoken / amount_spoken) or v1 (customer_name).
+  //   opts: { rules: parse() result (computed if missing), previous: {id,name} of the open card
+  //           for pronouns, items: [{id}] known stock items }
+  // -> { ok, intent, tx: [...], reasons: [...], sure, unclear, caution, notEntry, offerEntry, raw }
+  //   tx: { intent: 'credit'|'payment', amount, items, customer, newName, candidates, flags,
+  //         cashForPurchase, literal, amountSpoken }
+  //   sure = every person known (fit >= 0.9), every amount literally spoken, nothing unclear.
+  //   ok:false always means "use the rules"; reasons say why (for misread collection).
+  function validateAiRead(ai, transcript, customers, opts) {
+    opts = opts || {};
+    customers = Array.isArray(customers) ? customers : [];
+    const text = String(transcript || '');
+    const reasons = [];
+    const out = { ok: false, intent: 'unknown', tx: [], reasons, sure: false, unclear: false, caution: false, notEntry: null, offerEntry: false, raw: ai || null };
+    if (!ai || typeof ai !== 'object' || Array.isArray(ai)) { reasons.push('no_read'); return out; }
+    out.intent = AI_INTENTS.has(ai.intent) ? ai.intent : 'unknown';
+    out.unclear = ai.heard_unclear === true;
+    const rules = opts.rules || parse(text, { customers });
+    const rf = (rules && rules.flags) || {};
+    out.caution = !!rf.caution;
+    if (out.intent !== 'entries') { out.ok = true; out.sure = !out.unclear; return out; }   // commands/questions: the caller decides
+
+    const ents = (Array.isArray(ai.entries) ? ai.entries : []).filter((e) => e && typeof e === 'object');
+    if (!ents.length) { reasons.push('no_entries'); return out; }
+    const toks = tokenize(text);
+    const A = allowedAmounts(text);
+    const byId = new Map(customers.map((c) => [c.id, c]));
+    const itemIds = new Set((opts.items || []).map((it) => it && it.id).filter(Boolean));
+    const ruleTx = rules && rules.intent === 'multi' ? rules.transactions || [] : [rules || {}];
+    const ruleWho = ruleTx.find((x) => x && (x.customer || x.newName || (x.candidates && x.candidates.length > 1))) || null;
+    const prevCard = opts.previous && byId.get(opts.previous.id) ? opts.previous : null;
+    let prev = null;
+
+    // who an entry is about; null + a reason when the AI named somebody nobody said
+    function resolveWho(e) {
+      const v2 = Object.prototype.hasOwnProperty.call(e, 'customer_ref') || Object.prototype.hasOwnProperty.call(e, 'name_as_spoken');
+      const ref = v2 ? e.customer_ref : null;
+      const spokenName = String((v2 ? e.name_as_spoken : e.customer_name) || (v2 ? '' : ai.customer_name) || '').trim().slice(0, 80);
+      if (ref != null && !byId.has(ref)) { reasons.push('unknown_ref:' + String(ref).slice(0, 20)); return null; }
+      if (!spokenName || isPronoun(spokenName)) {
+        if (ref != null) {
+          const c = byId.get(ref);
+          // name left out but the person is clear: from an earlier entry, the open card, or heard in the sentence
+          if (prev && prev.customer && prev.customer.id === ref) return prev;
+          if (prevCard && prevCard.id === ref) return { customer: custRef(c, 1), newName: null, candidates: [], flags: {}, fit: 1 };
+          const heard = nameStrings(c).some((ns) => heardName(ns, toks));
+          if (heard) return { customer: custRef(c, 0.9), newName: null, candidates: [], flags: {}, fit: 0.9 };
+          reasons.push('name_not_heard:' + ref); return null;
+        }
+        if (prev) return prev;
+        if (prevCard) return { customer: custRef(byId.get(prevCard.id), 1), newName: null, candidates: [], flags: {}, fit: 1 };
+        if (ruleWho) return { customer: ruleWho.customer || null, newName: ruleWho.newName || null, candidates: ruleWho.candidates || [],
+          flags: { newCustomer: !!(ruleWho.flags && ruleWho.flags.newCustomer), ambiguous: !!(ruleWho.flags && ruleWho.flags.ambiguous) }, fit: ruleWho.customer ? ruleWho.customer.score || 0.86 : 0 };
+        reasons.push('no_customer'); return null;
+      }
+      if (!heardName(spokenName, toks)) { reasons.push('name_not_heard:' + spokenName.slice(0, 30)); return null; }
+      if (ref != null) {
+        const c = byId.get(ref), fit = nameFit(spokenName, c);
+        if (fit < 0.6) { reasons.push('ref_mismatch:' + ref); return null; }
+        // another customer fits the heard name clearly better: ask, do not guess
+        const rival = customers.filter((x) => x.id !== ref).map((x) => ({ c: x, s: nameFit(spokenName, x) })).sort((a, b) => b.s - a.s)[0];
+        if (rival && rival.s >= 0.86 && rival.s > fit + 0.05) {
+          return { customer: null, newName: null, candidates: [{ id: c.id, name: c.display_name }, { id: rival.c.id, name: rival.c.display_name }], flags: { ambiguous: true }, fit: 0 };
+        }
+        return { customer: custRef(c, fit), newName: null, candidates: [], flags: {}, fit };
+      }
+      const cands = (Array.isArray(e.customer_candidates) ? e.customer_candidates : []).filter((id) => byId.has(id));
+      if (cands.length >= 2) {
+        return { customer: null, newName: null, candidates: cands.slice(0, 3).map((id) => ({ id, name: byId.get(id).display_name })), flags: { ambiguous: true }, fit: 0 };
+      }
+      const m = matchCustomer(nameWords(spokenName), customers);
+      if (m.best) return { customer: custRef(m.best.customer, m.best.score), newName: null, candidates: [], flags: {}, fit: m.best.score };
+      if (m.ambiguous) return { customer: null, newName: null, candidates: m.candidates.map((x) => ({ id: x.customer.id, name: x.customer.display_name })), flags: { ambiguous: true }, fit: 0 };
+      return { customer: null, newName: spokenName.replace(/\s+/g, ' '), candidates: [], flags: { newCustomer: true }, fit: 0 };
+    }
+
+    const tx = [];
+    for (const e of ents) {
+      if (!AI_TYPES.has(e.type)) { reasons.push('bad_type:' + String(e.type).slice(0, 20)); return out; }
+      const amount = Number(e.amount);
+      if (!isFinite(amount) || amount <= 0) { reasons.push('bad_amount'); return out; }
+      if (!A.allowed.has(cents(amount))) { reasons.push('amount_not_spoken:' + amount); return out; }
+      const who = resolveWho(e);
+      if (!who) return out;
+      if (!who.customer && !who.newName && !(who.candidates && who.candidates.length)) { reasons.push('no_customer'); return out; }
+      prev = who;
+      // literal: one spoken number, and (v2) the words the AI says it heard are really there and say this amount
+      let literal = A.literal.has(cents(amount));
+      const hasSpokenField = Object.prototype.hasOwnProperty.call(e, 'amount_spoken');
+      if (hasSpokenField) {
+        const as = String(e.amount_spoken || '').slice(0, 60);
+        literal = literal && !!as && saidInText(as, toks) && numberGroups(tokenize(as)).some((g) => cents(g.value) === cents(amount));
+      }
+      const items = (Array.isArray(e.items) ? e.items : []).filter((it) => it && typeof it === 'object').map((it) => {
+        const name = String(it.name_as_spoken || it.name || '').trim().slice(0, 40);
+        const ref = it.item_ref != null && itemIds.has(it.item_ref) ? it.item_ref : null;   // unknown refs dropped, never block money
+        const qty = it.qty != null && it.qty !== '' && isFinite(Number(it.qty)) && Number(it.qty) > 0 ? Number(it.qty) : null;
+        return { qty, unit: it.unit ? String(it.unit).slice(0, 12) : '', name, item_ref: ref };
+      }).filter((it) => it.name && !GENERIC_GOODS.test(it.name));
+      tx.push({ intent: e.type === 'credit' ? 'credit' : 'payment', amount, items, breakdown: null,
+        customer: who.customer, newName: who.newName, candidates: who.candidates || [],
+        flags: Object.assign({}, who.flags, e.type === 'cash_for_goods' ? { cashForPurchase: true } : {}),
+        cashForPurchase: e.type === 'cash_for_goods', literal, amountSpoken: hasSpokenField ? e.amount_spoken || null : undefined, fit: who.fit });
+    }
+    const whoKey = (x) => (x.customer ? x.customer.id : x.newName ? 'new:' + canonical(x.newName) : 'amb:' + x.candidates.map((c) => c.id).join('|'));
+    // goods bought in this sentence: the total (cash + rest on credit) must itself have been said
+    const buyers = new Set(tx.filter((x) => x.cashForPurchase).map(whoKey));
+    for (const k of buyers) {
+      const total = tx.filter((x) => whoKey(x) === k && (x.cashForPurchase || x.intent === 'credit')).reduce((a, x) => a + x.amount, 0);
+      if (!A.pairSums.has(cents(total))) { reasons.push('total_not_spoken:' + total); return out; }
+      // the unpaid rest of a said purchase is "spoken" (total minus paid)
+      for (const x of tx) if (whoKey(x) === k && x.intent === 'credit' && !x.literal && A.allowed.has(cents(x.amount))) x.literal = true;
+    }
+    // the rules heard a no / promise / question: never an entry, but the card may offer "Entry banaun?"
+    if (rf.notEntry && !['credit', 'payment', 'multi'].includes(rules.intent)) {
+      out.notEntry = rf.notEntry; out.offerEntry = true; reasons.push('not_entry:' + rf.notEntry);
+      return out;
+    }
+    out.ok = true;
+    out.tx = tx;
+    out.sure = !out.unclear && !out.caution && tx.every((x) => x.literal && x.customer && x.fit >= 0.9 && !x.flags.newCustomer && !x.flags.ambiguous);
+    return out;
+  }
+
+  // A validated read in the shape the cards use (one entry, or 'multi'). Never auto-saves by itself:
+  // confidence stays below 0.85 so a person always taps.
+  function aiReadToResult(v, rules) {
+    rules = rules || {};
+    if (!v || !v.ok || !v.tx.length) return null;
+    const tx = v.tx.map((x) => { const y = Object.assign({}, x, { flags: Object.assign({}, x.flags) }); delete y.fit; return y; });
+    if (tx.every((x) => x.cashForPurchase)) tx.push(Object.assign({}, tx[0], { intent: 'credit', amount: 0, items: [], cashForPurchase: false, literal: true, flags: Object.assign({}, tx[0].flags, { cashForPurchase: false, fullyPaidCash: true }) }));
+    const conf = v.sure ? 0.8 : 0.6;
+    const base = { breakdown: null, mismatch: null, transactions: undefined, purchaseTotal: null, notEntry: undefined, aiSure: v.sure };
+    const flagsBase = Object.assign({}, v.unclear ? { heardUnclear: true } : {}, v.caution ? { caution: true } : {});
+    if (tx.length === 1) return Object.assign({}, rules, base, tx[0], { flags: Object.assign({}, tx[0].flags, flagsBase), confidence: conf });
+    const first = tx[0];
+    const sameCustomer = tx.every((x) => (x.customer && first.customer && x.customer.id === first.customer.id) || (x.newName && x.newName === first.newName));
+    return Object.assign({}, rules, base, {
+      intent: 'multi', transactions: tx, sameCustomer,
+      purchaseTotal: tx.some((x) => x.cashForPurchase) ? tx.reduce((a, x) => a + (x.amount || 0), 0) : null,
+      customer: sameCustomer ? first.customer : null, newName: sameCustomer ? first.newName : null, candidates: first.candidates, amount: null,
+      flags: Object.assign({ multi: true, newCustomer: tx.some((x) => x.flags.newCustomer), ambiguous: tx.some((x) => x.flags.ambiguous) }, flagsBase),
+      confidence: Math.min(conf, 0.75)
+    });
+  }
+
+  // what an answer would do to the khata, per person (used to compare rules vs AI)
+  function ledgerEffect(r) {
+    const out = {};
+    if (!r) return out;
+    const txs = r.intent === 'multi' ? r.transactions || [] : ['credit', 'payment'].includes(r.intent) ? [r] : [];
+    for (const x of txs) {
+      if (x.cashForPurchase || !x.amount) continue;
+      const k = x.customer ? x.customer.id : x.newName ? 'new:' + canonical(x.newName) : 'amb:' + (x.candidates || []).map((c) => c.id).join('|');
+      out[k] = (out[k] || 0) + (x.intent === 'payment' ? -x.amount : x.amount);
+    }
+    return out;
+  }
+  function sameEffect(a, b) {
+    const ka = Object.keys(a).filter((k) => Math.abs(a[k]) > 0.01), kb = Object.keys(b).filter((k) => Math.abs(b[k]) > 0.01);
+    return ka.length === kb.length && ka.every((k) => Math.abs(a[k] - (b[k] || 0)) < 0.5);
+  }
+  // the rules alone would save this without a tap
+  function rulesWouldAutoSave(r) {
+    const f = (r && r.flags) || {};
+    return !!r && ['credit', 'payment'].includes(r.intent) && !!r.customer && r.amount != null && r.confidence >= 0.85 &&
+      !f.ambiguous && !f.newCustomer && !f.caution && !f.notEntry;
+  }
+  const rulesConfident = (r) => !!r && ['credit', 'payment', 'multi'].includes(r.intent) && r.confidence >= 0.85 && !(r.flags && (r.flags.notEntry || r.flags.caution));
+
+  // decideAi(rules, aiReads, transcript, customers, opts) — ADR 002 §4.4 decision policy.
+  //   aiReads: 0, 1 or 2 raw AI reads (the second only after needSecondRead).
+  //   opts.mode: 'ai_first' (one valid read beats unsure rules) | 'assist' (today: rules boss).
+  // -> { result, pick: 'rules'|'ai', aiNote: null|'agree'|'ai'|'fixed'|'unsure'|'not_entry',
+  //      autoSave, needSecondRead, offerEntry, reasons }
+  // autoSave is only ever true for the rules' own confident, unambiguous single entry.
+  function decideAi(rules, aiReads, transcript, customers, opts) {
+    opts = opts || {};
+    const mode = opts.mode === 'ai_first' || opts.mode === 'first' ? 'ai_first' : 'assist';
+    const reads = (aiReads || []).filter((a) => a && typeof a === 'object');
+    const vs = reads.map((a) => validateAiRead(a, transcript, customers, Object.assign({}, opts, { rules })));
+    const reasons = [].concat(...vs.map((v) => v.reasons));
+    const keep = (note, extra) => {
+      const result = note ? Object.assign({}, rules, { aiNote: note }) : rules;
+      return Object.assign({ result, pick: 'rules', aiNote: note || null, autoSave: rulesWouldAutoSave(result) && note !== 'unsure', needSecondRead: false, offerEntry: false, reasons }, extra);
+    };
+    const unsure = (extra) => {
+      const result = Object.assign({}, rules, { aiNote: 'unsure', confidence: Math.min(rules.confidence || 0, 0.8) });
+      return Object.assign({ result, pick: 'rules', aiNote: 'unsure', autoSave: false, needSecondRead: false, offerEntry: false, reasons }, extra);
+    };
+    const pickAi = (r, note) => ({ result: Object.assign(r, { aiNote: note, confidence: Math.min(r.confidence, 0.8) }), pick: 'ai', aiNote: note, autoSave: false, needSecondRead: false, offerEntry: false, reasons });
+    if (!reads.length) return keep(null);
+    // invariant 4: the rules' "no / promise / question / shop money" veto always wins
+    if (rules.flags && rules.flags.notEntry && !['credit', 'payment', 'multi'].includes(rules.intent)) {
+      return keep('not_entry', { autoSave: false, offerEntry: vs.some((v) => v.offerEntry) });
+    }
+    // shop questions and general questions the rules recognised are answered on the phone, never an entry
+    if (['shop_query', 'question'].includes(rules.intent)) return keep(null, { autoSave: false });
+    const money = vs.filter((v) => v.ok && v.intent === 'entries' && v.tx.length);
+    if (!money.length) {
+      // a valid AI read says "not an entry" while the rules would save on their own: show the card instead
+      if (rulesWouldAutoSave(rules) && vs.some((v) => v.ok && v.intent !== 'entries')) return unsure();
+      // commands the rules missed (only when the rules found no entry at all)
+      const a = reads[0], noEntry = rules.intent === 'unknown' || (['credit', 'payment'].includes(rules.intent) && rules.amount == null && !(rules.flags && rules.flags.fullPayment));
+      if (noEntry && vs[0].ok) {
+        if (a.intent === 'set_language' && /^(hi|en|mr|ta|bn|gu)$/.test(a.language || '')) return pickAi(Object.assign({}, rules, { intent: 'command', command: { cmd: 'set_language', language: a.language } }), 'ai');
+        if (a.intent === 'set_shop_name' && a.shop_name) return pickAi(Object.assign({}, rules, { intent: 'command', command: { cmd: 'set_shop_name', name: String(a.shop_name).slice(0, 60) } }), 'ai');
+        if (a.intent === 'help') return pickAi(Object.assign({}, rules, { intent: 'command', command: { cmd: 'help' } }), 'ai');
+        if (a.intent === 'question') return pickAi(Object.assign({}, rules, { intent: 'question' }), 'ai');
+      }
+      return keep(null);
+    }
+    const results = money.map((v) => ({ v, r: aiReadToResult(v, rules) }));
+    const ruleFx = ledgerEffect(rules);
+    if (Object.keys(ruleFx).length && results.some((x) => sameEffect(ruleFx, ledgerEffect(x.r)))) {
+      // agreeing is not enough when the AI itself says it barely heard the sentence
+      const unclear = vs.some((v) => v.unclear);
+      const out = keep('agree', unclear ? { autoSave: false } : {});
+      if (unclear) out.result.confidence = Math.min(out.result.confidence || 0, 0.8);
+      return out;
+    }
+    if (results.length >= 2 && sameEffect(ledgerEffect(results[0].r), ledgerEffect(results[1].r))) return pickAi(results[0].r, 'fixed');
+    // AI-first: one valid read beats rules that are unsure, lost or wrong-shaped (still a card, one tap)
+    if (mode === 'ai_first' && !rulesConfident(rules)) {
+      const best = results.find((x) => x.v.sure) || results[0];
+      return pickAi(best.r, best.v.sure && !best.v.unclear ? 'ai' : 'unsure');
+    }
+    // confident rules disagree with the AI: a second read may break the tie; until then never auto-save
+    return unsure({ needSecondRead: reads.length < 2 });
+  }
+
   return {
+    validateAiRead, aiReadToResult, decideAi, allowedAmounts, ledgerEffect, sameEffect, nameSimilarity,
     parse, parseCorrection, pickCandidate, extractPhoneDigits, validatePhone, parseHalfCorrection,
     speakDigits, transliterate, canonical, skeleton, similarity, numberGroups, tokenize, matchCustomer, parseCommand, normalizeUpi, isUpi,
     isConfirm: (t) => parse(t).isConfirm, isDeny: (t) => parse(t).isDeny

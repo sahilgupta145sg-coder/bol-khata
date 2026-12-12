@@ -51,7 +51,7 @@ test('json: reads files written by the current server and treats unreadable/shop
   fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify({ customers: [] }));
   const s = createStorage({ driver: 'json', dataDir: dir });
   assert.deepStrictEqual((await s.loadKhata(ID)).data, doc(3));
-  assert.deepStrictEqual(await s.loadKhata(ID), { data: doc(3), version: 1 });
+  assert.deepStrictEqual(await s.loadKhata(ID), { data: doc(3), version: 1, owner: null });   // ADR 004: owner too
   assert.strictEqual(await s.loadKhata(ID2), null);
   assert.strictEqual(await s.loadKhata('default'), null);
 });
@@ -141,11 +141,11 @@ test('supabase: loadKhata sends a GET with apikey header, key never in URL', asy
   const f = fakeFetch([json(200, [{ data: doc(), version: 7 }]), json(200, [])]);
   const s = sb(f);
   assert.strictEqual(s.name, 'supabase');
-  assert.deepStrictEqual(await s.loadKhata(ID), { data: doc(), version: 7 });
+  assert.deepStrictEqual(await s.loadKhata(ID), { data: doc(), version: 7, owner: null });   // ADR 004: owner too
   assert.strictEqual(await s.loadKhata(ID2), null);
   const c = f.calls[0];
   assert.strictEqual(c.method, 'GET');
-  assert.strictEqual(c.url, `${URL_}/rest/v1/khata?id=eq.${ID}&select=data,version`);
+  assert.strictEqual(c.url, `${URL_}/rest/v1/khata?id=eq.${ID}&select=data,version,owner_user_id`);
   assert.strictEqual(c.headers.apikey, SB_KEY);
   assert.strictEqual(c.headers.Authorization, undefined, 'sb_secret keys go in apikey only');
   assert.ok(!c.url.includes(SB_KEY));

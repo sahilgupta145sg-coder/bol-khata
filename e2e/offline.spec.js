@@ -13,14 +13,14 @@ test('F34 an entry said with no internet is queued, shown, then sent once back o
   await openDemo(page);
   await context.setOffline(true);
   await say(page, 'Verma ji ne 500 diye', 300);
-  await expect(page.locator('#stage')).toContainText('Internet nahi hai', { timeout: 10_000 });
+  await expect(page.locator('#stage')).toContainText('इंटरनेट नहीं है', { timeout: 10_000 });
   await expect(page.locator('#offlineBar')).toContainText('1');
   expect(await queueLen(page)).toBe(1);
   await shot(page, 'F34-offline-queued-hi');
   await context.setOffline(false);
   await expect.poll(() => balance(page, 'Verma ji'), { timeout: 20_000 }).toBe(DEMO['Verma ji'] - 500);
   expect(await queueLen(page)).toBe(0);
-  await expect(page.locator('#offlineBar')).not.toContainText('Offline');
+  await expect(page.locator('#offlineBar')).not.toContainText('ऑफ़लाइन');
 });
 
 test('F34 two offline entries in English are both sent, and never double-counted', async ({ page, context }) => {

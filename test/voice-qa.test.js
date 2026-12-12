@@ -11,8 +11,8 @@
 // New customers are written 'new:Name' (matched loosely: honorifics/case ignored).
 // FULL = "poora hisaab clear": the amount is filled from the demo balance, as the app does.
 //
-// Failing groups are real failures (parser gaps). Shop-level questions are `todo` (BACKLOG P0-5),
-// but "a question never saves money" is a hard check for them too (invariant 4).
+// Failing groups are real failures (parser gaps). Shop-level questions (BACKLOG P0-5) must come back as
+// intent 'shop_query' with the exact { metric, period }, and must never save money (invariant 4).
 const test = require('node:test');
 const assert = require('node:assert');
 const P = require('../public/parser.js');
@@ -28,7 +28,7 @@ const fx = (effect, cash) => ({ fx: effect, cash });
 const card = (effect) => ({ fx: effect, card: true });   // right effect, but shown on a card: must never auto-save
 const cmd = (c) => ({ cmd: c });
 const intent = (name, who, extra) => Object.assign({ intent: name, who }, extra || {});
-const shop = (kind) => ({ shop: kind });
+const shop = (metric, period) => ({ shop: { metric, period } });
 
 function wouldAutoSave(r) {
   return ['credit', 'payment'].includes(r.intent) && !!r.customer && r.amount != null && r.confidence >= 0.85 && !r.flags.ambiguous;
@@ -330,7 +330,19 @@ const CASES = {
     ['Sunita aunty ka khata dikhao', NONE],
     ['Abdul bhai ka 500 wala udhaar kab ka hai', NONE],
     ['kya Verma ji ne 500 diye?', NONE],
-    ['Pinky ka udhaar kitna hai, 95 na?', NONE]
+    ['Pinky ka udhaar kitna hai, 95 na?', NONE],
+    // ux review B1 (2026-12-10): the app's own English hint must be a balance question, never a new customer "How Much Does"
+    ['How much does Abdul owe', intent('balance_query', 'Abdul Bhai')],
+    ['how much does Abdul bhai owe', intent('balance_query', 'Abdul Bhai')],
+    ['How much does Abdul owe?', intent('balance_query', 'Abdul Bhai')],
+    ['how much do abdul owes', intent('balance_query', 'Abdul Bhai')],
+    ['What does Abdul owe', intent('balance_query', 'Abdul Bhai')],
+    ['What is Abdul bhai\'s balance', intent('balance_query', 'Abdul Bhai')],
+    ['How much is Verma ji\'s balance', intent('balance_query', 'Verma ji')],
+    ['How much is pending from Pinky', intent('balance_query', 'Pinky')],
+    ['Verma ji ne aaj kitna diya', intent('balance_query', 'Verma ji')],
+    ['वर्मा जी ने आज कितना दिया', intent('balance_query', 'Verma ji')],
+    ['Pinky ka kul kitna baaki hai', intent('balance_query', 'Pinky')]
   ],
   'app commands': [
     ['English mein bolo', cmd({ cmd: 'set_language', language: 'en' })],
@@ -346,6 +358,14 @@ const CASES = {
     ['अब्दुल भाई को व्हाट्सएप भेजो', intent('reminder', 'Abdul Bhai')],
     ['Joshi kaka ko tagada bhejo', intent('reminder', 'Joshi Kaka')],
     ['Lakshmi amma ko Tamil mein reminder bhejo', intent('reminder', 'Lakshmi Iyer')],
+    // ux review B2: English reminders
+    ['send reminder to Verma ji', intent('reminder', 'Verma ji')],
+    ['Send a reminder to Verma ji', intent('reminder', 'Verma ji')],
+    ['send reminder to Pinky on WhatsApp', intent('reminder', 'Pinky')],
+    ['please send a payment reminder to Abdul bhai', intent('reminder', 'Abdul Bhai')],
+    ['send remainder to verma ji', intent('reminder', 'Verma ji')],
+    ['Remind Verma ji', intent('reminder', 'Verma ji')],
+    ['remind Joshi kaka to pay', intent('reminder', 'Joshi Kaka')],
     ['Pinky ka number jodo 9826055443', intent('add_phone', 'Pinky', { phone: '9826055443' })],
     ['Verma ji ka mobile number 98260 55443 save karo', intent('add_phone', 'Verma ji', { phone: '9826055443' })],
     ['राकेश शर्मा का नंबर नौ आठ दो छह शून्य पांच पांच चार चार तीन है', intent('add_phone', 'Rakesh Sharma', { phone: '9826055443' })],
@@ -418,32 +438,73 @@ const CASES = {
   ]
 };
 
-// BACKLOG P0-5: shop-level questions. Answering them is todo; never saving money is a hard rule now.
+// BACKLOG P0-5: shop-level questions, answered from the shop's own entries with zero keys (public/answers.js).
+// Each must be intent 'shop_query' with exactly this { metric, period }, no customer, and no money.
 const SHOP_Q = [
-  ['aaj kitna udhaar diya', shop('today')],
-  ['kal kitna udhaar diya', shop('yesterday')],
-  ['is hafte kitna udhaar gaya', shop('week')],
-  ['is mahine kitna paisa aaya', shop('month')],
-  ['aaj kitna paisa aaya', shop('today')],
-  ['kul kitna baaki hai', shop('total')],
-  ['sabse zyada baaki kiska hai', shop('top')],
-  ['kisne sabse lambe samay se paise nahi diye', shop('oldest')],
-  ['आज कितना उधार दिया', shop('today')],
-  ['कल कितना पैसा आया', shop('yesterday')],
-  ['सबसे ज्यादा उधार किसका है', shop('top')],
-  ['How much credit did I give today?', shop('today')],
-  ['How much money came in this week?', shop('week')],
-  ['Total outstanding kitna hai', shop('total')],
-  ['pichle hafte kitna collection hua', shop('week')],
-  ['aaj ka hisaab batao', shop('today')]
+  // the backlog phrasings, Roman
+  ['aaj kitna udhaar diya', shop('credit_given', 'today')],
+  ['kal kitna udhaar diya', shop('credit_given', 'yesterday')],
+  ['is hafte kitna udhaar gaya', shop('credit_given', 'this_week')],
+  ['is mahine kitna udhaar diya', shop('credit_given', 'this_month')],
+  ['is mahine kitna paisa aaya', shop('payments_received', 'this_month')],
+  ['aaj kitna paisa aaya', shop('payments_received', 'today')],
+  ['kal kitna jama hua', shop('payments_received', 'yesterday')],
+  ['is hafte kitna paisa mila', shop('payments_received', 'this_week')],
+  ['kul kitna baaki hai', shop('total_due', 'all')],
+  // nobody named: the whole shop's dues (coordinator decision 12 Dec; was a one-customer question before)
+  ['kitna baaki hai', shop('total_due', 'all')],
+  ['total kitna udhaar hai market mein', shop('total_due', 'all')],
+  ['sabse zyada baaki kiska hai', shop('top_due', 'all')],
+  ['sabse jyada udhar kiske upar hai', shop('top_due', 'all')],
+  ['kisne sabse lambe samay se paise nahi diye', shop('longest_unpaid', 'all')],
+  ['sabse purana baaki kiska hai', shop('longest_unpaid', 'all')],
+  ['pichle hafte kitna collection hua', shop('payments_received', 'last_week')],
+  ['pichle mahine kitna udhaar gaya', shop('credit_given', 'last_month')],
+  ['ab tak kitna udhaar diya', shop('credit_given', 'all')],
+  ['aaj ka hisaab batao', shop('summary', 'today')],
+  ['is hafte ka hisaab', shop('summary', 'this_week')],
+  ['aaj kitna udhaar gaya aur kitna jama hua', shop('summary', 'today')],
+  // STT-style spellings
+  ['aj kitna udhar diya', shop('credit_given', 'today')],
+  ['is haftay kitna paisa aya', shop('payments_received', 'this_week')],
+  ['kitna paisa aaya aaj', shop('payments_received', 'today')],
+  // Devanagari
+  ['आज कितना उधार दिया', shop('credit_given', 'today')],
+  ['कल कितना उधार दिया', shop('credit_given', 'yesterday')],
+  ['इस हफ्ते कितना उधार गया', shop('credit_given', 'this_week')],
+  ['इस महीने कितना पैसा आया', shop('payments_received', 'this_month')],
+  ['कल कितना पैसा आया', shop('payments_received', 'yesterday')],
+  ['कुल कितना बाकी है', shop('total_due', 'all')],
+  ['सबसे ज्यादा उधार किसका है', shop('top_due', 'all')],
+  ['सबसे ज़्यादा बाकी किसका है', shop('top_due', 'all')],
+  ['किसने सबसे लंबे समय से पैसे नहीं दिए', shop('longest_unpaid', 'all')],
+  ['आज का हिसाब बताओ', shop('summary', 'today')],
+  ['पिछले हफ्ते कितना कलेक्शन हुआ', shop('payments_received', 'last_week')],
+  // English
+  ['How much credit did I give today?', shop('credit_given', 'today')],
+  ['How much credit did I give yesterday', shop('credit_given', 'yesterday')],
+  ['How much money came in this week?', shop('payments_received', 'this_week')],
+  ['How much did I collect this month', shop('payments_received', 'this_month')],
+  ['How much payment received today', shop('payments_received', 'today')],
+  ['What is the total due?', shop('total_due', 'all')],
+  ['How much is pending in total?', shop('total_due', 'all')],
+  ['Total outstanding kitna hai', shop('total_due', 'all')],
+  ['Who owes me the most?', shop('top_due', 'all')],
+  ['Who has the highest balance', shop('top_due', 'all')],
+  ['Who has not paid for the longest time?', shop('longest_unpaid', 'all')],
+  ['Which customer has the oldest dues', shop('longest_unpaid', 'all')],
+  ['Show me today\'s summary', shop('summary', 'today')],
+  ['last month how much credit did I give', shop('credit_given', 'last_month')]
 ];
-function shopAnswered(text, kind) {
+// look like shop questions but are not about the shop's money: never a shop_query, never an entry
+const NOT_SHOP_Q = ['kaunsa saman sabse zyada bika', 'Which item sold the most this week', 'kitna maal bacha hai',
+  'Pinky ne poora hisaab clear kar diya', 'Verma ji ne paise nahi diye'];
+function shopAnswered(text, want) {
   const { c, r } = run(text);
   if (c) return `got command ${JSON.stringify(c)}`;
-  const BAD = ['credit', 'payment', 'multi', 'unknown', 'balance_query', 'reminder', 'add_phone'];
-  const ok = !BAD.includes(r.intent) && !r.customer &&
-    (kind === 'top' ? r.intent === 'top_dues' : kind === 'today' ? ['today_total', 'summary'].includes(r.intent) : r.intent !== 'today_total');
-  return ok ? null : `want shop-level "${kind}" answer, got ${r.intent}${r.customer ? ' ' + r.customer.name : ''}`;
+  const got = r.intent === 'shop_query' && r.query ? `${r.query.metric}/${r.query.period}` : r.intent;
+  const ok = r.intent === 'shop_query' && !r.customer && !r.newName && r.query.metric === want.metric && r.query.period === want.period && r.confidence >= 0.85;
+  return ok ? null : `want shop_query ${want.metric}/${want.period}, got ${got}${r.customer ? ' ' + r.customer.name : r.newName ? ' new:' + r.newName : ''}`;
 }
 
 const total = Object.values(CASES).reduce((a, l) => a + l.length, 0) + SHOP_Q.length;
@@ -463,7 +524,11 @@ test(`voice-qa: shop-level questions never save money (${SHOP_Q.length})`, () =>
   assert.strictEqual(fails.length, 0, '\n' + fails.join('\n'));
 });
 
-test(`voice-qa: shop-level questions are answered (${SHOP_Q.length})`, { todo: 'BACKLOG P0-5' }, () => {
+test(`voice-qa: stock and one-customer questions are not shop money questions (${NOT_SHOP_Q.length})`, () => {
+  for (const text of NOT_SHOP_Q) assert.notStrictEqual(run(text).r && run(text).r.intent, 'shop_query', text);
+});
+
+test(`voice-qa: shop-level questions are answered (${SHOP_Q.length})`, () => {
   const fails = [];
   for (const [text, want] of SHOP_Q) { const f = shopAnswered(text, want.shop); if (f) fails.push(`  "${text}"\n     ${f}`); }
   assert.strictEqual(fails.length, 0, `\n${fails.length}/${SHOP_Q.length} not answered:\n` + fails.join('\n'));

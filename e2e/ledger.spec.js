@@ -6,7 +6,7 @@ test('new customer udhaar needs a tap to save', async ({ page }) => {
   const t = trackErrors(page);
   await openDemo(page);
   await say(page, 'Ramu 100 udhaar');
-  expect(await stage(page)).toContain('NAYA GRAHAK');
+  expect(await stage(page)).toContain('नया ग्राहक');
   expect(await balance(page, 'Ramu')).toBeUndefined();   // nothing saved yet
   await confirm(page);
   expect(await balance(page, 'Ramu')).toBe(100);
@@ -97,5 +97,5 @@ test('a question with no amount is never saved as an entry', async ({ page }) =>
   await say(page, 'Kisne sabse lambe samay se paise nahi diye?', 2000);
   const after = (await page.evaluate(() => fetch('/api/state').then((r) => r.json()))).entries.length;
   expect(after).toBe(before);
-  expect(await stage(page)).not.toContain('NAYA GRAHAK');
+  expect(await stage(page)).not.toContain('नया ग्राहक');
 });

@@ -25,7 +25,7 @@ test('P0-1 a 503 storage_unavailable on save keeps the entry on the phone and sa
   await openDemo(page);
   srv.mode = 503;
   await say(page, 'Verma ji ne 500 diye', 300);
-  await expect(page.locator('#stage')).toContainText('Phone mein save', { timeout: 10_000 });
+  await expect(page.locator('#stage')).toContainText('फ़ोन में सेव', { timeout: 10_000 });
   await expect(page.locator('#offlineBar')).toContainText('1');
   expect(await queueLen(page)).toBe(1);
   await shot(page, 'P0-1-queued-503-hi');
@@ -56,7 +56,7 @@ test('P0-1 a plain 500 on save is queued too, not shown as an error and forgotte
   srv.mode = 500;
   await say(page, 'Abdul bhai ne 100 diye', 300);
   await expect.poll(() => queueLen(page), { timeout: 10_000 }).toBe(1);
-  await expect(page.locator('#stage')).toContainText('Phone mein save');
+  await expect(page.locator('#stage')).toContainText('फ़ोन में सेव');
 });
 
 test('P0-1 flushQueue keeps the entry on 5xx and network errors; drops only on 4xx and tells the shopkeeper', async ({ page }) => {
@@ -78,7 +78,7 @@ test('P0-1 flushQueue keeps the entry on 5xx and network errors; drops only on 4
   srv.mode = 400;
   await flushNow(page);
   await expect.poll(() => queueLen(page), { timeout: 10_000 }).toBe(0);
-  await expect(page.locator('#stage')).toContainText('nahi maani');
+  await expect(page.locator('#stage')).toContainText('नहीं मानी');
   await expect(page.locator('#stage')).toContainText('Verma ji ne 500 diye');
   expect(await balance(page, 'Verma ji')).toBe(DEMO['Verma ji']);
 });
@@ -94,8 +94,8 @@ for (const lang of ['hi', 'en']) {
     await context.setOffline(true);
     await page.reload();
     await expect(page.locator('#mic')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('#offlineBar')).toContainText('Offline');
-    await expect(page.locator('#offlineBar')).toContainText(lang === 'en' ? 'last saved khata' : 'pichhla khata');
+    await expect(page.locator('#offlineBar')).toContainText(lang === 'en' ? 'Offline' : 'ऑफ़लाइन');
+    await expect(page.locator('#offlineBar')).toContainText(lang === 'en' ? 'last saved khata' : 'पिछला खाता');
     await expect(page.locator('#tDue')).toHaveText(dueOnline);       // numbers from the cached /api/state, not invented
     await shot(page, `P0-1-offline-start-${lang}`);
 
@@ -106,7 +106,7 @@ for (const lang of ['hi', 'en']) {
     const save = page.locator('#stage [data-act="confirm"]');
     if (await save.count()) await save.first().click();
     await expect.poll(() => queueLen(page), { timeout: 10_000 }).toBe(1);
-    await expect(page.locator('#stage')).toContainText(lang === 'en' ? 'Saved on this phone' : 'Phone mein save');
+    await expect(page.locator('#stage')).toContainText(lang === 'en' ? 'Saved on this phone' : 'फ़ोन में सेव');
     await shot(page, `P0-1-offline-queued-${lang}`);
 
     await context.setOffline(false);
@@ -148,7 +148,7 @@ test('P0-1 a cold start with no server and no saved khata still reloads on a new
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...real, build: deployed ? build + '-new' : build }) });
   });
   await page.goto('/');
-  await expect(page.locator('#view')).toContainText('Server se connect nahi ho paya');
+  await expect(page.locator('#view')).toContainText('सर्वर से कनेक्ट नहीं हो पाया');
   await page.evaluate(() => { window.__marker = 1; });
   deployed = true; down = false;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));

@@ -37,16 +37,18 @@ const credit = (name, amount) => ({ intent: 'entries', customer_name: name, entr
 // ---------------------------------------------------------------------------
 // F16 Ask your khata with AI
 // ---------------------------------------------------------------------------
+// The rules now answer shop totals themselves (P0-5, e2e/shop-answers.spec.js), so these use questions
+// only the AI can answer.
 test('F16 a shop-level question is answered by the AI from the khata, and nothing is saved', async ({ page }) => {
   const t = trackErrors(page);
-  const calls = await mockAi(page, { parse: [{ intent: 'question' }], ask: 'Kal ₹640 udhaar gaya, 2 entry.' });
+  const calls = await mockAi(page, { parse: [{ intent: 'question' }], ask: 'Kal ₹640 ka doodh 3 logon ne liya.' });
   await openDemo(page);
   const before = (await page.evaluate(() => fetch('/api/state').then((r) => r.json()))).entries.length;
-  await say(page, 'Kal kitna udhaar diya', 2000);
-  await expect(page.locator('#stage')).toContainText('Kal ₹640 udhaar gaya');
+  await say(page, 'Doodh kitne logon ne liya', 2000);
+  await expect(page.locator('#stage')).toContainText('Kal ₹640 ka doodh 3 logon ne liya');
   await expect(page.locator('#stage .ai-note')).toContainText('Sarvam AI');
   expect(calls.ask.length).toBe(1);
-  expect(calls.ask[0].text).toBe('Kal kitna udhaar diya');
+  expect(calls.ask[0].text).toBe('Doodh kitne logon ne liya');
   expect(calls.ask[0].lang).toBe('hi');
   const after = (await page.evaluate(() => fetch('/api/state').then((r) => r.json()))).entries.length;
   expect(after).toBe(before);                               // a question is never an entry
@@ -55,10 +57,10 @@ test('F16 a shop-level question is answered by the AI from the khata, and nothin
 });
 
 test('F16 English UI sends lang=en and shows the English AI label', async ({ page }) => {
-  const calls = await mockAi(page, { parse: [{ intent: 'question' }], ask: 'This week you received ₹920.' });
+  const calls = await mockAi(page, { parse: [{ intent: 'question' }], ask: 'Tuesday was the busiest: 9 entries.' });
   await openDemo(page, { lang: 'en' });
-  await say(page, 'How much came in this week', 2000);
-  await expect(page.locator('#stage')).toContainText('This week you received ₹920.');
+  await say(page, 'Which day was the busiest this month', 2000);
+  await expect(page.locator('#stage')).toContainText('Tuesday was the busiest: 9 entries.');
   await expect(page.locator('#stage .ai-note')).toContainText('Answered by Sarvam AI');
   expect(calls.ask[0].lang).toBe('en');
   await shot(page, 'F16-ask-khata-en');
@@ -68,7 +70,7 @@ test('F16 when the AI fails, the app says it did not understand (no crash, no en
   const t = trackErrors(page);
   await mockAi(page, { parse: [{ intent: 'question' }], ask: null });
   await openDemo(page);
-  await say(page, 'Kal kitna udhaar diya', 2500);
+  await say(page, 'Doodh kitne logon ne liya', 2500);
   const s = await stage(page);
   expect(s.length).toBeGreaterThan(0);
   expect(s).not.toContain('₹640');
@@ -84,7 +86,7 @@ test('F37 AI agrees with the rules: "checked by Sarvam AI" and it still auto-sav
   await openDemo(page);
   await say(page, 'Verma ji ne 500 diye', 300);
   await expect(page.locator('#stage .ai-note.agree')).toBeVisible({ timeout: 5000 });
-  await expect(page.locator('#stage .ai-note.agree')).toContainText('Sarvam AI se jaancha');
+  await expect(page.locator('#stage .ai-note.agree')).toContainText('Sarvam AI से जाँचा');
   await shot(page, 'F37-ai-agree');
   expect(calls.parse.length).toBe(1);                       // one read is enough when it agrees
   await expect.poll(() => balance(page, 'Verma ji'), { timeout: 10_000 }).toBe(DEMO['Verma ji'] - 500);
@@ -96,7 +98,7 @@ test('F37 two AI reads agree against the rules: "fixed" card, and it waits for a
   await openDemo(page);
   await say(page, 'Verma ji ne 500 diye', 300);
   await expect(page.locator('#stage .ai-note.fixed')).toBeVisible({ timeout: 6000 });
-  await expect(page.locator('#stage')).toContainText('Udhaar');
+  await expect(page.locator('#stage')).toContainText('उधार');
   await shot(page, 'F37-ai-fixed');
   expect(calls.parse.length).toBe(2);
   await page.waitForTimeout(6000);
@@ -110,7 +112,7 @@ test('F37 AI unsure (reads disagree): "pakka nahi" note and it NEVER auto-saves'
   await openDemo(page);
   await say(page, 'Verma ji ne 500 diye', 300);
   await expect(page.locator('#stage .ai-note.unsure')).toBeVisible({ timeout: 6000 });
-  await expect(page.locator('#stage .ai-note.unsure')).toContainText('pakka nahi');
+  await expect(page.locator('#stage .ai-note.unsure')).toContainText('पक्का नहीं');
   await shot(page, 'F37-ai-unsure');
   await page.waitForTimeout(6500);
   expect(await balance(page, 'Verma ji')).toBe(DEMO['Verma ji']);

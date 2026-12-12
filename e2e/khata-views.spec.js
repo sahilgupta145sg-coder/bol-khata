@@ -113,16 +113,16 @@ test('F32 a deleted entry cannot be deleted twice (balance stays right)', async 
   expect(await balance(page, 'Verma ji')).toBe(DEMO['Verma ji']);
 });
 
-// BUG: docs say "customer page → entry → ✎", but the customer khata rows have no edit or delete
-// control at all. An old wrong entry can only be fixed right after saving (Undo) or if it is the
-// very last entry ("pichli entry hatao"). Remove test.fail once the feature ships.
-test.fail('F32 an older entry can be edited from the customer page (✎ on each row)', async ({ page }) => {
+// F32 on the customer page: every khata row has ✎ (amount via keypad) and 🗑 (two taps).
+// Full flows in e2e/ux-fixes.spec.js.
+test('F32 an older entry can be edited from the customer page (✎ on each row)', async ({ page }) => {
   await openDemo(page);
   await openCustomer(page, 'Verma ji');
   await expect(page.locator('#khata .khata-row').first()).toBeVisible();
-  await shot(page, 'F32-no-edit-on-customer-page');
-  const edit = page.locator('#khata .khata-row').first().locator('[data-act*="edit"], [data-act*="delete"], button:has-text("✎")');
-  await expect(edit).toHaveCount(1, { timeout: 2000 });
+  await shot(page, 'F32-edit-on-customer-page');
+  const row = page.locator('#khata .khata-row[data-entry]').first();
+  await expect(row.locator('[data-act="edit-entry"]')).toHaveCount(1);
+  await expect(row.locator('[data-act="delete-entry"]')).toHaveCount(1);
 });
 
 // ---------------------------------------------------------------------------
@@ -206,16 +206,14 @@ test('F27 reminder has no UPI line when the shop has no UPI ID', async ({ page }
   expect(text).not.toMatch(/UPI/i);
 });
 
-// BUG: upiLink() exists in public/app.js but sendReminder() never uses it, so the reminder only
-// says "UPI se bhejein: <id>" — no tappable upi://pay link with the amount filled in.
-test.fail('F27 reminder carries a upi://pay link with the due amount (&am=1270)', async ({ page }) => {
+test('F27 reminder carries a upi://pay link with the due amount (&am=1270)', async ({ page }) => {
   await openDemo(page);
   await setUpi(page, 'gupta@okaxis');
   await say(page, 'Verma ji ko reminder send kare', 1500);
-  await shot(page, 'F27-reminder-no-upi-pay-link');
+  await shot(page, 'F27-reminder-upi-pay-link');
   const text = decodeURIComponent(await page.getAttribute('#stage a[data-wa]', 'href'));
   expect(text).toContain('upi://pay?pa=gupta%40okaxis');
-  expect(text).toContain('&am=1270');
+  expect(text).toContain('&am=1270.00&');
 });
 
 // ---------------------------------------------------------------------------

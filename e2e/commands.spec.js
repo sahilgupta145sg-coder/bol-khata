@@ -29,7 +29,7 @@ test('language can be changed by voice, both ways, even mid-card', async ({ page
 test('help lists example sentences', async ({ page }) => {
   await openDemo(page);
   await say(page, 'madad');
-  expect(await stage(page)).toMatch(/udhaar/i);
+  expect(await stage(page)).toMatch(/उधार/);
 });
 
 test('customer count is answered from the khata', async ({ page }) => {

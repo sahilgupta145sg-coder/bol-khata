@@ -1,10 +1,10 @@
 FROM node:22-alpine
 WORKDIR /app
 # no npm dependencies: plain Node.js only
-COPY package.json server.js seed.js storage.js ./
+COPY package.json server.js seed.js storage.js auth.js stock.js ./
+COPY server ./server
 COPY scripts ./scripts
 COPY public ./public
-COPY test ./test
 ENV PORT=3000 DATA_DIR=/app/data NODE_ENV=production
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node

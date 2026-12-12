@@ -6,6 +6,11 @@
 //   json      default; same files as the original server (DATA_DIR/db.json, DATA_DIR/khata/<id>.json)
 //   supabase  Postgres in Mumbai via PostgREST over fetch; version-checked saves
 //
+// Owners (ADR 004, Google sign-in): loadKhata also returns `owner` (user uuid or null);
+// findKhataByOwner(userId) -> { id, data, version } | null; claimKhata(id, userId, { data }) sets the owner
+// of an unowned row (or inserts it) and throws 'conflict' if the row has another owner or the user
+// already owns a different khata. One khata per user.
+//
 // Errors are StorageError with .code: 'bad_id' | 'bad_config' | 'conflict' | 'unavailable' | 'rejected'.
 // Messages carry the khata id and an HTTP status at most: never the key, a URL with query, or contents.
 'use strict';
@@ -25,6 +30,11 @@ class StorageError extends Error {
 }
 
 const ID_RE = /^[a-z0-9]{16,40}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function checkUser(userId) {
+  if (typeof userId === 'string' && UUID_RE.test(userId)) return userId.toLowerCase();
+  throw new StorageError('bad_id', 'invalid user id');
+}
 function checkId(id) {
   if (id === 'default' || (typeof id === 'string' && ID_RE.test(id))) return id;
   throw new StorageError('bad_id', 'invalid khata id');
@@ -67,6 +77,29 @@ function jsonDriver({ dataDir } = {}) {
   const khataDir = path.join(dataDir, 'khata');
   const fileOf = (id) => (id === 'default' ? path.join(dataDir, 'db.json') : path.join(khataDir, id + '.json'));
   const versions = new Map();   // json has no other writers, so versions live in memory only
+  // owners: DATA_DIR/owners.json = { "<user uuid>": "<khata id>" }; the reverse map lives in memory
+  const ownersFile = path.join(dataDir, 'owners.json');
+  let owners = null;             // Map userId -> khataId (loaded on first use)
+  let ownerOfKhata = null;       // Map khataId -> userId
+  let ownersChain = Promise.resolve();
+  async function loadOwners() {
+    if (owners) return;
+    let obj = {};
+    try { obj = JSON.parse(await fsp.readFile(ownersFile, 'utf8')) || {}; } catch (e) { obj = {}; }
+    owners = new Map(); ownerOfKhata = new Map();
+    for (const [u, k] of Object.entries(obj)) if (UUID_RE.test(u) && typeof k === 'string') { owners.set(u, k); ownerOfKhata.set(k, u); }
+  }
+  async function writeOwners() {
+    await fsp.mkdir(dataDir, { recursive: true });
+    const tmp = `${ownersFile}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    try {
+      await fsp.writeFile(tmp, JSON.stringify(Object.fromEntries(owners), null, 1));
+      await fsp.rename(tmp, ownersFile);
+    } catch (e) {
+      fsp.unlink(tmp).catch(() => {});
+      throw new StorageError('unavailable', 'owners: disk write failed');
+    }
+  }
 
   async function loadKhata(id) {
     checkId(id);
@@ -74,7 +107,41 @@ function jsonDriver({ dataDir } = {}) {
     try { data = JSON.parse(await fsp.readFile(fileOf(id), 'utf8')); } catch (e) { data = null; }
     // as before: a missing, unreadable or shop-less file counts as "never saved"
     if (!data || !data.shop) return null;
-    return { data, version: versions.get(id) || 1 };
+    await loadOwners();
+    return { data, version: versions.get(id) || 1, owner: ownerOfKhata.get(id) || null };
+  }
+
+  async function findKhataByOwner(userId) {
+    const u = checkUser(userId);
+    await loadOwners();
+    const id = owners.get(u);
+    if (!id) return null;
+    const row = await loadKhata(id);
+    return row ? { id, data: row.data, version: row.version } : null;
+  }
+
+  // serialised in this process: two claims for one user can never both win
+  async function claimKhata(id, userId, { data } = {}) {
+    checkId(id);
+    const u = checkUser(userId);
+    const run = ownersChain.then(async () => {
+      await loadOwners();
+      const mine = owners.get(u);
+      if (mine && mine !== id) throw new StorageError('conflict', `claim khata ${id}: user already owns a khata`);
+      const other = ownerOfKhata.get(id);
+      if (other && other !== u) throw new StorageError('conflict', `claim khata ${id}: owned by someone else`);
+      const row = await loadKhata(id);
+      let version = row ? row.version : 0;
+      if (!row) {
+        if (!data) throw new StorageError('rejected', `claim khata ${id}: no data for a new row`);
+        version = (await saveKhata(id, data, { version: 0 })).version;
+      }
+      owners.set(u, id); ownerOfKhata.set(id, u);
+      try { await writeOwners(); } catch (e) { owners.delete(u); ownerOfKhata.delete(id); throw e; }
+      return { version };
+    });
+    ownersChain = run.catch(() => {});
+    return run;
   }
 
   async function saveKhata(id, data, { version = 0 } = {}) {
@@ -111,6 +178,9 @@ function jsonDriver({ dataDir } = {}) {
     checkId(id);
     try { await fsp.unlink(fileOf(id)); } catch (e) { if (e.code !== 'ENOENT') throw new StorageError('unavailable', `khata ${id}: delete failed`); }
     versions.delete(id);
+    await loadOwners();
+    const u = ownerOfKhata.get(id);
+    if (u) { owners.delete(u); ownerOfKhata.delete(id); await writeOwners(); }
   }
 
   async function health() {
@@ -133,7 +203,7 @@ function jsonDriver({ dataDir } = {}) {
     return n;
   }
 
-  return { name: 'json', loadKhata, saveKhata, listKhataIds, deleteKhata, health, exportAll };
+  return { name: 'json', loadKhata, saveKhata, listKhataIds, deleteKhata, health, exportAll, findKhataByOwner, claimKhata };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -192,9 +262,38 @@ function supabaseDriver(opts) {
 
   async function loadKhata(id) {
     checkId(id);
-    const rows = expectRows('load', id, await call('load', id, 'GET', `?id=eq.${id}&select=data,version`, { retry: true }));
+    const rows = expectRows('load', id, await call('load', id, 'GET', `?id=eq.${id}&select=data,version,owner_user_id`, { retry: true }));
     if (!rows.length) return null;
-    return { data: rows[0].data, version: rows[0].version };
+    return { data: rows[0].data, version: rows[0].version, owner: rows[0].owner_user_id || null };
+  }
+
+  async function findKhataByOwner(userId) {
+    const u = checkUser(userId);
+    const rows = expectRows('find owner', null, await call('find owner', null, 'GET', `?owner_user_id=eq.${u}&select=id,data,version`, { retry: true }));
+    return rows.length ? { id: rows[0].id, data: rows[0].data, version: rows[0].version } : null;
+  }
+
+  // set the owner of an unowned row; insert the row if it does not exist. unique(owner_user_id) in
+  // the table makes "one khata per user" hold across server instances (409 -> conflict).
+  async function claimKhata(id, userId, { data } = {}) {
+    checkId(id);
+    const u = checkUser(userId);
+    const r = await call('claim', id, 'PATCH', `?id=eq.${id}&owner_user_id=is.null&select=id,version`,
+      { body: { owner_user_id: u }, prefer: 'return=representation' });
+    if (r.status === 409) throw new StorageError('conflict', `storage claim khata ${id}: conflict`);
+    const rows = expectRows('claim', id, r);
+    if (rows.length) return { version: rows[0].version };
+    const cur = await loadKhata(id);
+    if (cur) {
+      if (cur.owner && String(cur.owner).toLowerCase() === u) return { version: cur.version };
+      throw new StorageError('conflict', `storage claim khata ${id}: owned by someone else`);
+    }
+    if (!data) throw new StorageError('rejected', `claim khata ${id}: no data for a new row`);
+    checkDoc(id, data);
+    const ins = await call('claim insert', id, 'POST', '', { body: { id, data, version: 1, owner_user_id: u }, prefer: 'return=minimal' });
+    if (ins.status === 201 || ins.status === 200 || ins.status === 204) return { version: 1 };
+    if (ins.status === 409) throw new StorageError('conflict', `storage claim insert khata ${id}: conflict`);
+    throw new StorageError('rejected', `storage claim insert khata ${id}: HTTP ${ins.status}`);
   }
 
   async function saveKhata(id, data, { version = 0 } = {}) {
@@ -252,7 +351,7 @@ function supabaseDriver(opts) {
     return { ok, driver: 'supabase', ms: Date.now() - t0 };
   }
 
-  return { name: 'supabase', loadKhata, saveKhata, listKhataIds, deleteKhata, health, exportAll };
+  return { name: 'supabase', loadKhata, saveKhata, listKhataIds, deleteKhata, health, exportAll, findKhataByOwner, claimKhata };
 }
 
 module.exports = { createStorage, StorageError, configFromEnv, checkId };
