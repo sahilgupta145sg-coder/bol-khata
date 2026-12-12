@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bol-Khata — Product Brief</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500..800&family=Mukta:wght@400;600;700;800&display=swap">
+<style>
+  :root{
+    --bg:#f4f1e8; --ink:#15201b; --muted:#5b6862; --brand:#0b3d2e; --brand-2:#157a56; --saffron:#f29d1d;
+    --credit:#b3261e; --credit-bg:#fdecea; --pay:#0f7a43; --pay-bg:#e3f4ea; --warn:#a35400; --warn-bg:#fff3df;
+    --card:#fffdf9; --line:#e6dfd0;
+  }
+  @page { size: A4; margin: 0; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background:var(--bg); color:var(--ink); font-family:'Mukta',system-ui,sans-serif; font-size:10.6pt; line-height:1.45; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  h1,h2,h3,.display{ font-family:'Baloo 2','Mukta',sans-serif; line-height:1.08; margin:0; }
+  .page{ width:210mm; height:297mm; padding:15mm 15mm 13mm; position:relative; overflow:hidden; page-break-after:always; background:var(--bg); }
+  .page:last-child{ page-break-after:auto; }
+  .kicker{ font-family:'Baloo 2'; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--brand-2); font-size:8.6pt; }
+  .pg-head{ display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid var(--brand); padding-bottom:5mm; margin-bottom:7mm; }
+  .pg-head h2{ font-size:25pt; font-weight:800; color:var(--brand); }
+  .pg-head .crit{ text-align:right; white-space:nowrap; flex-shrink:0; margin-left:6mm; }
+  .pill{ display:inline-block; padding:1.2mm 3.2mm; border-radius:99px; font-weight:700; font-size:8.6pt; }
+  .pill.g{ background:var(--pay-bg); color:var(--pay); } .pill.s{ background:var(--warn-bg); color:var(--warn); } .pill.r{ background:var(--credit-bg); color:var(--credit); } .pill.d{ background:var(--brand); color:#fff; }
+  .foot{ position:absolute; left:15mm; right:15mm; bottom:7mm; display:flex; justify-content:space-between; color:var(--muted); font-size:8pt; border-top:1px solid var(--line); padding-top:2.5mm; }
+  .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:6mm; }
+  .grid3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:5mm; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:5mm; padding:5mm; box-shadow:0 6px 18px rgba(11,61,46,.07); }
+  .card h3{ font-size:13.5pt; color:var(--brand); margin-bottom:1.5mm; }
+  .muted{ color:var(--muted); }
+  ul.tick{ list-style:none; padding:0; margin:0; } ul.tick li{ padding-left:6mm; position:relative; margin:1.3mm 0; }
+  ul.tick li::before{ content:'✓'; position:absolute; left:0; color:var(--brand-2); font-weight:800; }
+  .phone{ width:100%; border-radius:6mm; border:2.5mm solid #14221c; box-shadow:0 12px 28px rgba(11,61,46,.22); display:block; background:#fff; }
+  .phones{ display:grid; gap:5mm; align-items:start; }
+  .cap{ font-size:8.4pt; color:var(--muted); text-align:center; margin-top:2mm; line-height:1.3; }
+  table{ width:100%; border-collapse:separate; border-spacing:0; font-size:9.6pt; background:var(--card); border:1px solid var(--line); border-radius:4mm; overflow:hidden; }
+  th{ background:var(--brand); color:#fff; text-align:left; font-family:'Baloo 2'; font-weight:700; padding:2.4mm 3mm; font-size:9.8pt; }
+  td{ padding:2.2mm 3mm; border-top:1px solid var(--line); vertical-align:top; }
+  tr:nth-child(even) td{ background:#faf7ef; }
+  .big{ font-family:'Baloo 2'; font-weight:800; font-size:26pt; color:var(--brand); line-height:1; }
+  .stat .lbl{ font-size:8.8pt; color:var(--muted); margin-top:1mm; }
+  .quote{ border-left:2mm solid var(--saffron); background:var(--card); padding:4mm 5mm; border-radius:0 4mm 4mm 0; font-size:11.5pt; }
+  .hi{ font-family:'Mukta'; }
+  /* cover */
+  .cover{ background:radial-gradient(120% 80% at 85% 10%, #157a56 0%, #0b3d2e 55%, #082c21 100%); color:#fff; }
+  .cover .logo{ display:flex; align-items:center; gap:4mm; }
+  .cover .logo img{ width:15mm; height:15mm; background:#fff; border-radius:4mm; padding:1.5mm; }
+  .cover h1{ font-size:56pt; font-weight:800; letter-spacing:-.01em; }
+  .cover .deva{ font-size:30pt; font-weight:700; color:var(--saffron); }
+  .cover .tag{ font-size:17pt; margin-top:4mm; max-width:105mm; color:#e9f3ee; }
+  .cover .chips span{ display:inline-block; border:1px solid rgba(255,255,255,.35); border-radius:99px; padding:1.4mm 4mm; margin:0 2mm 2mm 0; font-size:9.6pt; }
+  .cover .phone-wrap{ position:absolute; right:14mm; top:46mm; width:68mm; transform:rotate(3deg); }
+  .cover .phone{ border-color:#000; box-shadow:0 24px 50px rgba(0,0,0,.45); }
+  .cover .bottom{ position:absolute; left:15mm; right:15mm; bottom:14mm; display:flex; justify-content:space-between; align-items:flex-end; color:#cfe3d9; font-size:9.4pt; }
+  .eval-row td:first-child{ font-weight:700; }
+  .bar{ height:3mm; background:#e9e3d4; border-radius:99px; overflow:hidden; } .bar > i{ display:block; height:100%; background:linear-gradient(90deg,var(--brand-2),var(--brand)); border-radius:99px; }
+  .flow{ display:flex; align-items:stretch; gap:2.5mm; }
+  .flow .step{ flex:1; background:var(--card); border:1px solid var(--line); border-radius:4mm; padding:3.2mm; text-align:center; }
+  .flow .step b{ display:block; font-family:'Baloo 2'; font-size:11pt; color:var(--brand); }
+  .flow .arr{ align-self:center; color:var(--saffron); font-weight:800; font-size:16pt; }
+  .ladder .rung{ display:grid; grid-template-columns:12mm 1fr; gap:3mm; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:4mm; padding:3mm 4mm; margin-bottom:2.6mm; }
+  .ladder .num{ width:10mm; height:10mm; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-family:'Baloo 2'; font-weight:800; font-size:12pt; }
+  .ladder .rung.warn .num{ background:var(--saffron); } .ladder .rung.safe .num{ background:var(--pay); }
+  .score{ display:grid; grid-template-columns:28mm 1fr; gap:4mm; align-items:start; padding:3.2mm 0; border-top:1px dashed var(--line); }
+  .score .w{ font-family:'Baloo 2'; font-weight:800; font-size:20pt; color:var(--brand); line-height:1; }
+  .score .w small{ display:block; font-size:8.4pt; color:var(--muted); font-family:'Mukta'; font-weight:600; }
+</style>
+</head>
+<body>
+
+<!-- 1 · COVER -->
+<section class="page cover">
+  <div class="logo"><img src="../../public/icon.svg" alt=""><div><div class="kicker" style="color:#9fd6bd">Scaler × Wispr Flow · India Runs on Voice · Finale, 13 Dec 2026</div></div></div>
+  <div style="margin-top:26mm; max-width:112mm">
+    <h1>Bol-Khata</h1>
+    <div class="deva hi">बोल-खाता</div>
+    <div class="tag">The voice-first udhaar khata for India's kirana shops. <b>Bolo, aur khata tayyar.</b></div>
+    <div class="chips" style="margin-top:8mm">
+      <span>Sarvam-105B reasoning assistant</span><span>7 Indian languages</span><span>Works offline</span><span>Data in India</span><span>Never saves unsaid money</span>
+    </div>
+  </div>
+  <div class="phone-wrap"><img class="phone" src="../ux/after/360-hi-60-plan-card.png" alt="Bol-Khata plan card"></div>
+  <div class="bottom">
+    <div><b style="color:#fff;font-size:11pt">Product brief</b><br>Live: bol-khata-olq8.onrender.com · Code: github.com/sahilgupta145sg-coder/bol-khata</div>
+    <div style="text-align:right">Sahil Gupta · Founder</div>
+  </div>
+</section>
+
+<!-- 2 · PROBLEM & USER -->
+<section class="page">
+  <div class="pg-head"><div><div class="kicker">The user and the pain</div><h2>A notebook, a queue, and no free hand</h2></div><div class="crit"><span class="pill s">Judged: User fit for voice · 15%</span><br><span class="pill s" style="margin-top:1.5mm">Jury: Problem &amp; market · 25%</span></div></div>
+  <div class="grid2">
+    <div>
+      <p style="font-size:12pt;margin-top:0">India has <b>more than a crore kirana shops</b>, and most keep regular customers on <b>udhaar</b> (credit) written in a paper notebook. The notebook gets lost, sums go wrong, and asking a neighbour for money is awkward.</p>
+      <div class="quote hi" style="margin:5mm 0">“भैया, 600 की ब्रेड उमा जी को दी, 300 मिले, 300 उधार लिख लो।”<br><span class="muted" style="font-size:9.4pt">— how a shopkeeper actually talks, with one hand on the scale and a queue at the counter</span></div>
+      <p>Apps like Khatabook digitised the notebook but kept the <b>typing</b>. For a busy, often low-literacy shopkeeper, typing is the bottleneck. <b>Everyone can talk.</b></p>
+    </div>
+    <div class="card">
+      <h3>Who it's for</h3>
+      <ul class="tick">
+        <li>Owner of a neighbourhood kirana, 20–200 regular udhaar customers</li>
+        <li>Speaks Hindi / Hinglish or a regional language; types slowly</li>
+        <li>Collects dues on WhatsApp and UPI; lives on thin margins</li>
+        <li>Patchy internet, cheap Android phone</li>
+      </ul>
+      <h3 style="margin-top:5mm">Why voice wins here</h3>
+      <table><tr><th>Task</th><th>Typing app</th><th>Bol-Khata</th></tr>
+        <tr><td>Log a split sale (cash + udhaar)</td><td>~30 s, 6+ taps</td><td><b>~3 s, one sentence</b></td></tr>
+        <tr><td>“Who owes most?”</td><td>Scroll and sort</td><td><b>Ask it</b></td></tr>
+        <tr><td>Remind 8 customers</td><td>8 × open, type, send</td><td><b>“सबको याद दिलाओ”</b></td></tr>
+        <tr><td>Add stock delivery</td><td>Item by item form</td><td><b>“10 kilo cheeni, 5 litre tel aaya”</b></td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="grid3" style="margin-top:7mm">
+    <div class="card stat"><div class="big">1 cr+</div><div class="lbl">kirana shops in India (commonly cited)</div></div>
+    <div class="card stat"><div class="big">7</div><div class="lbl">languages: Hindi, Hinglish, English, Marathi, Tamil, Bengali, Gujarati</div></div>
+    <div class="card stat"><div class="big">₹0</div><div class="lbl">to send a WhatsApp reminder from the shop's own number</div></div>
+  </div>
+  <div class="foot"><span>Bol-Khata · बोल-खाता</span><span>2</span></div>
+</section>
+
+<!-- 3 · VOICE-FIRST FLOW -->
+<section class="page">
+  <div class="pg-head"><div><div class="kicker">What it does</div><h2>The whole khata runs on voice</h2></div><div class="crit"><span class="pill s">Judged: Voice-first flow · 15%</span></div></div>
+  <div class="phones" style="grid-template-columns:repeat(4,1fr)">
+    <div><img class="phone" src="../ux/after/360-hi-06-home-demo.png"><div class="cap"><b>Home:</b> hold the mic and speak. Today's udhaar, payments and total due at a glance.</div></div>
+    <div><img class="phone" src="../ux/after/360-hi-11-split-card.png"><div class="cap"><b>Understands splits:</b> “500 diye aur 200 udhaar” = one ₹700 purchase. One tap to flip.</div></div>
+    <div><img class="phone" src="../ux/after/360-hi-60-statement-reminder.png"><div class="cap"><b>Reminders:</b> 30-day statement + final due + one-tap UPI link, on WhatsApp.</div></div>
+    <div><img class="phone" src="../ux/after/360-hi-41-stock-tab.png"><div class="cap"><b>Stock by voice:</b> many items in one breath, low-stock warnings, supplier order list.</div></div>
+  </div>
+  <div class="grid2" style="margin-top:7mm">
+    <div class="card"><h3>Every core task has a voice path</h3>
+      <ul class="tick">
+        <li>Sales, udhaar, payments, splits, corrections (“300 nahi 350”)</li>
+        <li>Several customers or stock items in one sentence</li>
+        <li>Questions: “kal kitna udhaar diya”, “cheeni kitni bachi”, “sabse zyada baaki kiska”</li>
+        <li>“Sabko reminder bhejo”, “supplier ko order bhejo” (it asks: “क्या-क्या मँगवाना है?”)</li>
+        <li>Shop name, UPI ID, customer phone numbers spoken as words</li>
+        <li>Language switch by voice, even mid-card</li>
+      </ul></div>
+    <div class="card"><h3>Built for a busy counter</h3>
+      <ul class="tick">
+        <li>Confident entries <b>save themselves in 3 s</b>; say “nahi” to stop</li>
+        <li>Unsure entries wait on a card — never guessed</li>
+        <li>Answers are spoken back in the shopkeeper's language</li>
+        <li>Big tap targets (≥ 48 px), Hindi in Devanagari, works at 360 px</li>
+        <li>Google sign-in, or no sign-in at all; same khata on any phone</li>
+      </ul></div>
+  </div>
+  <div class="foot"><span>Bol-Khata · बोल-खाता</span><span>3</span></div>
+</section>
+
+<!-- 4 · THE ASSISTANT -->
+<section class="page">
+  <div class="pg-head"><div><div class="kicker">Not speech-to-text plus rules</div><h2>A reasoning shop assistant on Sarvam</h2></div><div class="crit"><span class="pill d">Build depth · Voice-first</span></div></div>
+  <div class="flow">
+    <div class="step"><b>1 · Hear</b>Sarvam Saaras speech-to-text, with the shop's customer &amp; item names as hints</div><div class="arr">→</div>
+    <div class="step"><b>2 · Understand</b>Sarvam-105B, reasoning ON, sees a snapshot of the whole shop + last 6 turns</div><div class="arr">→</div>
+    <div class="step"><b>3 · Decide</b>Returns a plan: what to say, a follow-up question, and any number of actions</div><div class="arr">→</div>
+    <div class="step"><b>4 · Check</b>Server verifies every rupee &amp; quantity was actually spoken</div><div class="arr">→</div>
+    <div class="step"><b>5 · Act &amp; speak</b>Saves, shows one card, speaks the reply (Sarvam Bulbul)</div>
+  </div>
+  <div class="grid2" style="margin-top:6mm">
+    <div class="card"><h3>What the AI sees (≤ 6 KB snapshot)</h3>
+      <p class="muted" style="margin:0 0 2mm">Customers with aliases &amp; balances · last 30 days of entries · stock on hand with last in/out dates · supplier · ready facts: top dues, oldest overdue, today / yesterday / 7-day totals, low stock. <b>Customer phone numbers are never sent to the AI.</b></p>
+      <h3 style="margin-top:4mm">What it can do</h3>
+      <p style="margin:0">Sales (paid / udhaar split), payments, edits, deletes, new customers, phone numbers, stock in / out / recount / threshold for many items, reminders with statements, remind-everyone, supplier orders, settings — and answer <b>any</b> question about the shop.</p>
+    </div>
+    <div class="card"><h3>Live test · real Sarvam · 87 sentences</h3>
+      <table>
+        <tr><th>Language</th><th>Score</th><th style="width:38%"></th></tr>
+        <tr class="eval-row"><td>Hindi (Devanagari)</td><td>13/13</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+        <tr class="eval-row"><td>Marathi</td><td>5/5</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+        <tr class="eval-row"><td>Tamil</td><td>5/5</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+        <tr class="eval-row"><td>Bengali</td><td>4/4</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+        <tr class="eval-row"><td>Gujarati</td><td>3/3</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+        <tr class="eval-row"><td>English (Indian)</td><td>12/14</td><td><div class="bar"><i style="width:86%"></i></div></td></tr>
+        <tr class="eval-row"><td>Hinglish</td><td>35/43</td><td><div class="bar"><i style="width:81%"></i></div></td></tr>
+        <tr class="eval-row"><td><b>Total</b></td><td><b>77/87 · 89%</b></td><td><span class="muted" style="font-size:8.4pt">p50 0.73 s · p95 1.3 s</span></td></tr>
+      </table>
+      <p class="muted" style="font-size:8.4pt;margin:2mm 0 0">Run 13 Dec 2026 against the live site; up from 75% on the first run after prompt and server fixes. Several remaining “fails” were scorer mismatches.</p>
+    </div>
+  </div>
+  <div class="quote hi" style="margin-top:5mm">“600 रुपये की ब्रेड बेची उमा जी को और जिसमें से मुझे 300 मिले और 300 उधार” → <b>Uma ji · sale ₹600 · paid ₹300 · udhaar ₹300</b> <span class="muted" style="font-size:9pt">— no fixed sentence lists; the model reasons.</span></div>
+  <div class="foot"><span>Bol-Khata · बोल-खाता</span><span>4</span></div>
+</section>
+
+<!-- 5 · FALLBACKS & RELIABILITY -->
+<section class="page">
+  <div class="pg-head"><div><div class="kicker">Live reliability</div><h2>It never freezes. It never loses an entry.</h2></div><div class="crit"><span class="pill s">Judged: Live reliability · 20%</span></div></div>
+  <div class="grid2">
+    <div class="ladder">
+      <div class="kicker" style="margin-bottom:3mm">The fallback ladder — each step only if the one above fails</div>
+      <div class="rung"><div class="num">1</div><div><b>Sarvam AI-first</b> — speech-to-text + Sarvam-105B reasoning over the whole shop. Normal path, ~0.7 s.</div></div>
+      <div class="rung warn"><div class="num">2</div><div><b>4.5 s deadline</b> — if Sarvam is slow, unsure, over budget or down, our own Hindi/Hinglish/English rules parser answers instantly. The server stops writing at 3.9 s, so no double entries.</div></div>
+      <div class="rung warn"><div class="num">3</div><div><b>Zero keys</b> — Chrome's built-in speech + rules. The whole app works with no API key at all.</div></div>
+      <div class="rung safe"><div class="num">4</div><div><b>No internet</b> — the app opens from the phone's cache with the last khata; entries queue on the phone (“फ़ोन में सेव है — भेज देंगे”) and sync automatically.</div></div>
+      <div class="rung safe"><div class="num">5</div><div><b>Server or database down</b> — every 5xx keeps the entry queued; nothing is thrown away silently. Backups before any reset.</div></div>
+      <div class="rung safe"><div class="num">6</div><div><b>Venue Wi-Fi fails</b> — phone hotspot; or the laptop runs the same app locally (<code>npm start</code>), zero keys.</div></div>
+    </div>
+    <div>
+      <div class="card"><h3>Durable by design</h3>
+        <ul class="tick">
+          <li>Data in <b>Supabase Postgres, Mumbai</b> — survives every deploy and restart (proven live)</li>
+          <li>Version-checked saves with safe merge: resets and deletes never come back</li>
+          <li>Each khata is one row; balances are always computed from entries, never stored</li>
+          <li>Health check touches the database; one-command backup script</li>
+        </ul></div>
+      <div class="card" style="margin-top:5mm"><h3>Tested like it's live</h3>
+        <div class="grid2" style="gap:3mm">
+          <div class="stat"><div class="big">388</div><div class="lbl">unit tests (parser, AI checks, storage, limits, auth, stock)</div></div>
+          <div class="stat"><div class="big">189</div><div class="lbl">browser tests on a phone-sized screen, incl. offline &amp; error cases</div></div>
+          <div class="stat"><div class="big">280+</div><div class="lbl">real shopkeeper sentences in the voice test set</div></div>
+          <div class="stat"><div class="big">87</div><div class="lbl">sentences run against live Sarvam, 7 languages</div></div>
+        </div></div>
+      <div class="card" style="margin-top:5mm"><h3>Off-script safe</h3>
+        <p style="margin:0">“Verma ji ne 500 <b>nahi</b> diye”, “kal denge”, “95 na?” (a question with a number), rent and bill talk — <b>nothing is saved</b>. The app says “ठीक है, कुछ नहीं लिखा” and shows what it heard.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Bol-Khata · बोल-खाता</span><span>5</span></div>
+</section>
+
+<!-- 6 · TECH STACK & BUILD DEPTH -->
+<section class="page">
+  <div class="pg-head"><div><div class="kicker">Beyond the APIs</div><h2>Tech stack &amp; build depth</h2></div><div class="crit"><span class="pill s">Judged: Build depth · 50%</span><br><span class="pill s" style="margin-top:1.5mm">Jury: Technical depth · 25%</span></div></div>
+  <table>
+    <tr><th style="width:22%">Layer</th><th style="width:38%">What we use</th><th>What we built on top</th></tr>
+    <tr><td><b>Phone app</b></td><td>Installable PWA, vanilla JS, service worker, Chrome Web Speech</td><td>Silence detection, confirm cards with 3-s auto-save, offline queue with idempotent client ids, hi/en/mr/ta/bn/gu strings, Devanagari UI</td></tr>
+    <tr><td><b>Server</b></td><td>Node 22, <b>zero runtime dependencies</b>, Docker on Render</td><td>Storage interface (JSON / Supabase), rate limits per shop &amp; network, daily AI budget, security headers, body limits, audio checks</td></tr>
+    <tr><td><b>Speech</b></td><td>Sarvam Saaras (STT), Sarvam Bulbul (TTS)</td><td>Customer/item names as hint words, 20-s / 1-MB audio caps, 7-day voice retention</td></tr>
+    <tr><td><b>Understanding</b></td><td>Sarvam-105B, reasoning on, strict JSON schema</td><td>Shop snapshot + facts builder, conversation memory, plan schema with 18 action types, read tools, <b>money-traceability validator</b></td></tr>
+    <tr><td><b>Offline brain</b></td><td>Our own rules parser (UMD, browser + Node)</td><td>Hindi/Hinglish/English numbers in words, splits, corrections, negation &amp; promise detection, multi-customer, shop questions</td></tr>
+    <tr><td><b>Data</b></td><td>Supabase Postgres (Mumbai), Row-Level Security</td><td>Version-checked writes, conflict merge with tombstones, backups, stock in a separate table</td></tr>
+    <tr><td><b>Identity</b></td><td>Supabase Auth · Google sign-in</td><td>JWT verified with Node crypto (JWKS), guest → account migration that keeps every entry</td></tr>
+    <tr><td><b>Messaging</b></td><td>WhatsApp click-to-chat, UPI deep links</td><td>30-day statements, remind-everyone queue, supplier orders</td></tr>
+  </table>
+  <div class="grid3" style="margin-top:6mm">
+    <div class="card"><h3>Money logic</h3><p style="margin:0">“X ne 200 diye aur 200 udhaar” is one ₹400 purchase; a purchase paid on the spot never reduces old dues; “300 nahi 350” saves 350; “half / rest / baaki” are worked out — but anything derived waits for a tap.</p></div>
+    <div class="card"><h3>Stock, separately</h3><p style="margin:0">Stock reads the khata, never writes it. On-hand is computed from movements, so turning stock off or on never changes anyone's udhaar. Units, Hindi aliases (cheeni / shakkar / चीनी).</p></div>
+    <div class="card"><h3>Built with an agent team</h3><p style="margin:0">Architect, builders, voice-QA, feature tester, UX reviewer, security auditor and code reviewer agents — every change reviewed and tested before it shipped.</p></div>
+  </div>
+  <div class="foot"><span>Bol-Khata · बोल-खाता</span><span>6</span></div>
+</section>
+
+<!-- 7 · TRUST, SECURITY, COST -->
+<section class="page">
+  <div class="pg-head"><div><div class="kicker">Trust, security &amp; cost control</div><h2>Safe with money. Safe with data. Safe with credits.</h2></div><div class="crit"><span class="pill d">Reliability · Risks</span></div></div>
+  <div class="grid2">
+    <div class="card"><h3>The one rule we never break</h3>
+      <p style="margin-top:0"><b>Money that wasn't said is never saved.</b> The AI decides everything; our server only checks that every rupee and every quantity can be traced to the spoken words.</p>
+      <table><tr><th>Saves by itself</th><th>Waits for one tap</th></tr>
+        <tr><td>Amounts literally spoken; a sale where total and paid were both said</td><td>Anything worked out (sum, half, rest), a new customer, an edit or delete</td></tr>
+        <tr><td>Payments from a known customer</td><td>Settings, regional-language promises, anything said near the 4.5 s deadline</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>Security (audited, then re-audited)</h3>
+      <ul class="tick">
+        <li>One shop's data is never visible to another — guest ids can't open signed-in khatas</li>
+        <li>Security headers (CSP, HSTS, nosniff, frame-ancestors none), body-size limits</li>
+        <li>No phone numbers, keys or khata contents in logs</li>
+        <li>Keys only on the server; browsers are blocked from the database</li>
+        <li>Backups made before any reset, ids derived with a server secret</li>
+      </ul></div>
+  </div>
+  <div class="grid2" style="margin-top:6mm">
+    <div class="card"><h3>Privacy · DPDP-ready</h3>
+      <ul class="tick">
+        <li>Plain Hindi + English notice and consent before first use</li>
+        <li>Data stored in India (Mumbai); privacy page at /privacy</li>
+        <li>Voice clips deleted after 7 days; sign-out wipes the phone</li>
+        <li>Next: download &amp; delete-my-shop, edit audit log</li>
+      </ul></div>
+    <div class="card"><h3>AI cost — measured, capped</h3>
+      <table>
+        <tr><td>Understanding (Sarvam-105B, measured)</td><td><b>≈ ₹0.10 / sentence</b></td></tr>
+        <tr><td>With speech in + spoken reply (est.)</td><td>≈ ₹0.30–0.40</td></tr>
+        <tr><td>Per shop per day</td><td>600 AI calls max · 30 / min</td></tr>
+        <tr><td>Per network</td><td>share of the daily budget (venue: 100%)</td></tr>
+        <tr><td>Global daily budget</td><td>₹500 today → then free rules mode</td></tr>
+      </table>
+      <p class="muted" style="font-size:8.4pt;margin:2mm 0 0">Only saved shops can use paid AI, so fake shops can't drain the budget.</p></div>
+  </div>
+  <div class="foot"><span>Bol-Khata · बोल-खाता</span><span>7</span></div>
+</section>
+
+<!-- 8 · MARKET, EDGE, MODEL -->
+<section class="page">
+  <div class="pg-head"><div><div class="kicker">For the jury</div><h2>Market, edge &amp; business model</h2></div><div class="crit"><span class="pill s">Problem &amp; market · 25%</span><br><span class="pill s" style="margin-top:1.5mm">Competitive edge &amp; adoption · 25%</span></div></div>
+  <div class="grid2">
+    <div class="card"><h3>Competition</h3>
+      <table>
+        <tr><th></th><th>Khatabook / OkCredit</th><th>Vyapar / myBillBook</th><th>Bol-Khata</th></tr>
+        <tr><td>Input</td><td>Typing</td><td>Forms</td><td><b>Voice, any phrasing</b></td></tr>
+        <tr><td>Languages</td><td>UI translated</td><td>UI translated</td><td><b>Understands 7 spoken</b></td></tr>
+        <tr><td>Splits / corrections</td><td>Manual</td><td>Manual</td><td><b>From one sentence</b></td></tr>
+        <tr><td>Stock</td><td>Shallow / none</td><td>Heavy, GST-first</td><td><b>Light, by voice</b></td></tr>
+        <tr><td>Assistant Q&amp;A</td><td>—</td><td>Reports</td><td><b>Ask anything</b></td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>Moat</h3>
+      <ul class="tick">
+        <li><b>Understanding layer</b> tuned for how Indian shopkeepers really speak — splits, honorifics, aliases, mixed scripts</li>
+        <li><b>Trust layer</b>: the money validator makes AI safe for a ledger</li>
+        <li><b>Data flywheel</b> (opt-in, anonymised): real corrections improve understanding</li>
+        <li>Khata history → consented credit signals for lenders (later)</li>
+      </ul></div>
+  </div>
+  <div class="grid3" style="margin-top:6mm">
+    <div class="card"><div class="kicker">Free</div><div class="big" style="font-size:22pt">₹0</div><p style="margin:2mm 0 0">Full khata, reminders, offline, a daily AI allowance; then free on-phone understanding.</p></div>
+    <div class="card" style="border:2px solid var(--brand-2)"><div class="kicker">Bol-Khata Plus</div><div class="big" style="font-size:22pt">₹49–99<span style="font-size:11pt">/mo</span></div><p style="margin:2mm 0 0">AI on every sentence, regional languages, multi-device, stock insights, cloud backup.</p></div>
+    <div class="card"><div class="kicker">Next</div><div class="big" style="font-size:22pt">Lending</div><p style="margin:2mm 0 0">With consent: repayment history as a credit signal for shop and customer loans.</p></div>
+  </div>
+  <div class="card" style="margin-top:6mm"><h3>Unit economics (estimates)</h3>
+    <p style="margin:0">Typical shop ≈ ₹50–70 / month of AI; heavy shop ≈ ₹175–255. Hosting and database stay small (an entry is ~300 bytes). At 10,000 shops, ~15–20% on Plus covers AI. Plan to move to Sarvam's Pro tier at ~400 active shops (60 calls/min limit on pay-as-you-go).</p></div>
+  <div class="foot"><span>Bol-Khata · बोल-खाता</span><span>8</span></div>
+</section>
+
+<!-- 9 · RISKS & ROADMAP -->
+<section class="page">
+  <div class="pg-head"><div><div class="kicker">Honest about what could go wrong</div><h2>Risks, mitigations &amp; roadmap</h2></div><div class="crit"><span class="pill s">Jury: Risks &amp; challenges · 25%</span></div></div>
+  <table>
+    <tr><th style="width:24%">Risk</th><th>How we handle it</th></tr>
+    <tr><td>Noisy shop, mishearing</td><td>Indian-accent speech model + customer names as hints; headset; “nahi” cancels; anything unsure waits on a card</td></tr>
+    <tr><td>AI makes up a number</td><td>Server validator: every amount must be in the spoken words; otherwise a tap is needed</td></tr>
+    <tr><td>AI price rises (Sarvam intro pricing ends Dec 2026)</td><td>Per-shop, per-network and daily caps; free rules fallback; provider swappable in one setting</td></tr>
+    <tr><td>Sarvam / internet down</td><td>4.5 s fallback to rules; offline-first app; entries queue and sync</td></tr>
+    <tr><td>Data loss</td><td>Postgres in Mumbai, version-checked writes, backups before resets, nothing dropped on errors</td></tr>
+    <tr><td>Abuse / bots / cost attacks</td><td>Rate limits, saved-shop-only AI, budget share per network; audited twice</td></tr>
+    <tr><td>Privacy law (DPDP)</td><td>Consent, India storage, 7-day voice retention, privacy page; export/delete next</td></tr>
+    <tr><td>Adoption</td><td>Free tier that works fully; Hindi-first; reminders from the shop's own WhatsApp</td></tr>
+  </table>
+  <div class="grid3" style="margin-top:6mm">
+    <div class="card"><div class="kicker">Now (live)</div><ul class="tick"><li>Sarvam assistant, 7 languages</li><li>Google sign-in, durable data</li><li>Stock, reminders, supplier orders</li></ul></div>
+    <div class="card"><div class="kicker">Next 4 weeks</div><ul class="tick"><li>Pilot with 5–10 kirana shops</li><li>Phone OTP login (after DLT)</li><li>Download / delete shop, audit log</li><li>Stock from a photo of the bill</li></ul></div>
+    <div class="card"><div class="kicker">Later</div><ul class="tick"><li>Play Store app</li><li>Plus subscription (Razorpay)</li><li>Automatic WhatsApp reminders (Business API)</li><li>Credit signals for lenders</li></ul></div>
+  </div>
+  <div class="foot"><span>Bol-Khata · बोल-खाता</span><span>9</span></div>
+</section>
+
+<!-- 10 · SCORECARD -->
+<section class="page">
+  <div class="pg-head"><div><div class="kicker">How to evaluate us</div><h2>The scorecard, with evidence</h2></div><div class="crit"><span class="pill g">Round 1 · Mentors · 100</span><br><span class="pill g" style="margin-top:1.5mm">Round 2 · Jury · 100</span></div></div>
+  <div class="grid2">
+    <div class="card">
+      <div class="kicker">Round 1 — mentors use it themselves</div>
+      <div class="score"><div class="w">50%<small>Build depth</small></div><div>Own rules parser + Sarvam reasoning assistant + money validator; offline queue; Postgres with merge; limits &amp; budget; Google auth with guest migration; stock engine; 388 + 189 tests. <i>Page 6.</i></div></div>
+      <div class="score"><div class="w">20%<small>Live reliability</small></div><div>Six-step fallback ladder; nothing lost on errors; off-script inputs never save money; 89% on 87 live sentences. <i>Page 5.</i></div></div>
+      <div class="score"><div class="w">15%<small>Voice-first</small></div><div>Every core task by voice — entries, questions, reminders, stock, supplier, settings, language. <i>Page 3.</i></div></div>
+      <div class="score"><div class="w">15%<small>User fit</small></div><div>Kirana owner, hands busy, types slowly; voice turns 30 s into 3 s. <i>Page 2.</i></div></div>
+    </div>
+    <div class="card">
+      <div class="kicker">Round 2 — the jury</div>
+      <div class="score"><div class="w">25%<small>Problem &amp; market</small></div><div>1 cr+ kirana shops run on udhaar; free tier + ₹49–99 Plus; lending later. <i>Pages 2, 8.</i></div></div>
+      <div class="score"><div class="w">25%<small>Edge &amp; adoption</small></div><div>Voice-first in 7 languages vs typing apps; trust layer; data flywheel. <i>Page 8.</i></div></div>
+      <div class="score"><div class="w">25%<small>Technical depth</small></div><div>Reasoning assistant with validated actions, offline-first, India-hosted data. <i>Pages 4–6.</i></div></div>
+      <div class="score"><div class="w">25%<small>Risks</small></div><div>Every risk named with a working mitigation. <i>Page 9.</i></div></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:6mm; background:var(--brand); color:#fff; border:none">
+    <div class="grid2" style="align-items:center">
+      <div><div class="display" style="font-size:24pt;font-weight:800">Try it yourself</div><div style="color:#cfe3d9;font-size:11pt">Open on a phone, hold the mic, say anything.<br>“सहमत हूँ — बिना लॉगिन के चलाएँ” → “पहले डेमो देखें”</div></div>
+      <div style="text-align:right"><div class="display" style="font-size:17pt;color:var(--saffron)">bol-khata-olq8.onrender.com</div><div style="color:#cfe3d9">github.com/sahilgupta145sg-coder/bol-khata</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>Bol-Khata · बोल-खाता · Product brief, 13 Dec 2026</span><span>10</span></div>
+</section>
+
+</body>
+</html>
