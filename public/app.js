@@ -85,6 +85,7 @@
       consent_privacy: 'पूरी जानकारी (Privacy)', consent_line: 'शुरू करके आप मानते हैं कि हम आपका खाता भारत में रखेंगे और आवाज़ समझने के लिए AI इस्तेमाल करेंगे।',
       btn_google: 'सहमत हूँ — Google से लॉगिन करें', btn_guest: 'सहमत हूँ — बिना लॉगिन के चलाएँ', btn_google_short: 'Google से लॉगिन करें', btn_google_again: 'Google से दोबारा लॉगिन करें',
       signin_again: 'दोबारा लॉगिन करें', signin_again_note: 'आपकी बिना भेजी एंट्री फ़ोन में सुरक्षित हैं। लॉगिन करते ही भेज देंगे।', signin_failed: 'लॉगिन नहीं हो पाया। दोबारा कोशिश करें।',
+      start_fresh: '🔄 नए सिरे से शुरू करें', start_fresh_confirm: 'इस फ़ोन से यह खाता हट जाएगा। पक्का?', start_fresh_hint: 'सर्वर से कुछ नहीं मिटता; नई दुकान शुरू होगी।',
       account: 'खाता (लॉगिन)', logout: 'लॉग आउट', guest_line: 'बिना लॉगिन — यह खाता सिर्फ़ इसी फ़ोन पर है।',
       logout_queue_warn: '{n} एंट्री अभी भेजी नहीं गईं। लॉग आउट करने पर मिट जाएँगी। फिर भी लॉग आउट करें?', merged_toast: 'दोनों फ़ोन का हिसाब जोड़ दिया ({n} एंट्री)।',
       play_failed: 'यह आवाज़ अभी नहीं चल पाई।', kept_on_phone: 'एंट्री फ़ोन में सेव है, बाद में भेज देंगे।',
@@ -179,6 +180,7 @@
       consent_privacy: 'Full details (Privacy)', consent_line: 'By starting you agree that we keep your khata in India and use AI to understand speech.',
       btn_google: 'I agree — sign in with Google', btn_guest: 'I agree — use without sign-in', btn_google_short: 'Sign in with Google', btn_google_again: 'Sign in with Google again',
       signin_again: 'Please sign in again', signin_again_note: 'Your unsent entries are safe on this phone. They are sent as soon as you sign in.', signin_failed: 'Sign-in did not work. Please try again.',
+      start_fresh: '🔄 Start fresh on this phone', start_fresh_confirm: 'This khata will be removed from this phone. Sure?', start_fresh_hint: 'Nothing is deleted on the server; a new shop starts.',
       account: 'Account (sign-in)', logout: 'Log out', guest_line: 'Not signed in — this khata is only on this phone.',
       logout_queue_warn: '{n} entries are not sent yet. Logging out deletes them. Log out anyway?', merged_toast: 'Both phones\' khatas were joined ({n} entries).',
       play_failed: 'Could not play this voice clip right now.', kept_on_phone: 'The entry is saved on this phone and will be sent later.',
@@ -2100,6 +2102,7 @@
         renderStockTab(); return renderSettings();
       }
       case 'logout': return signOut();
+      case 'start-fresh': if (!confirmInline(b, t('start_fresh_confirm'))) return; return startFresh();
       case 'login': recordConsent('tap_google'); return Auth.startGoogle(authCfg(), KHATA);
       case 'welcome': return sendWelcome(customerById(b.dataset.id));
       case 'open-customer': app.tab = 'customers'; app.detailId = b.dataset.id; $('#view').innerHTML = ''; return render();
@@ -2507,11 +2510,24 @@
     await Auth.signOut(authCfg());
   }
   function accountHtml() {
-    if (!Auth || !authCfg()) return '';
-    const u = Auth.getUser();
-    return `<h3 class="section">${t('account')}</h3><div class="panel account">${u ? `👤 ${esc(u.email || u.name || '')}
-      <div class="actions"><button class="btn ghost" data-act="logout">${t('logout')}</button></div>` : `${t('guest_line')}
-      <div class="actions"><button class="btn primary" data-act="login">${t('btn_google_short')}</button></div>`}</div>`;
+    const u = signedIn() ? Auth.getUser() : null;
+    if (u) return `<h3 class="section">${t('account')}</h3><div class="panel account">👤 ${esc(u.email || u.name || '')}
+      <div class="actions"><button class="btn ghost" data-act="logout">${t('logout')}</button></div></div>`;
+    // guest: sign in (when offered), or start a new shop on this phone (the server keeps the old one)
+    return `<h3 class="section">${t('account')}</h3><div class="panel account">${t('guest_line')}
+      ${Auth && authCfg() ? `<div class="actions"><button class="btn primary" data-act="login">${t('btn_google_short')}</button></div>` : ''}
+      <div class="actions"><button class="btn danger-btn" data-act="start-fresh">${t('start_fresh')}</button></div>
+      <div class="note">${t('start_fresh_hint')}</div></div>`;
+  }
+  // "Start fresh on this phone" (guests): forget this khata on the phone only, like sign-out
+  async function startFresh() {
+    if (app.queue.length && !confirm(t('logout_queue_warn', { n: app.queue.length }))) return;
+    app.signingOut = true; clearTimeout(cacheTimer); cacheTimer = null;
+    if (Auth) return Auth.signOut(authCfg());       // no session: clears every bk_* key, purges caches, reloads
+    for (const store of [localStorage, sessionStorage]) {
+      try { Object.keys(store).filter((k) => k.indexOf('bk_') === 0).forEach((k) => store.removeItem(k)); } catch (e) { /* ignore */ }
+    }
+    location.replace('/');
   }
 
   // for tests / debugging in the console

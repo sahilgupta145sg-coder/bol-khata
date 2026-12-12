@@ -117,3 +117,39 @@ test('auth off: the old setup sheet with a one-line notice; consent stored on st
   await page.click('[data-setup="start"]'); await page.click('[data-setup="start"]');
   await expect.poll(() => seen.consent.length).toBe(1);
 });
+
+for (const lang of ['hi', 'en']) {
+  test(`guest: "start fresh" needs a second tap, then the welcome screen shows and the old khata is gone (${lang})`, async ({ page }) => {
+    await fakeAuth(page);
+    await page.goto('/');
+    if (lang === 'en') await page.click('[data-flang="en"]');
+    await page.click('[data-auth="guest"]');
+    await page.fill('#setupShop', 'Purani Dukaan');
+    await page.click('[data-setup="start"]'); await page.click('[data-setup="start"]');
+    await expect(page.locator('#shopName')).toHaveText('Purani Dukaan');
+    const old = await page.evaluate(() => localStorage.getItem('bk_khata'));
+    await page.click('.tab[data-tab="settings"]');
+    const btn = page.locator('[data-act="start-fresh"]');
+    expect((await btn.boundingBox()).height).toBeGreaterThanOrEqual(48);
+    await expect(page.locator('.account .note')).toContainText(lang === 'en' ? 'Nothing is deleted on the server' : 'सर्वर से कुछ नहीं मिटता');
+    await btn.click();
+    await expect(btn).toContainText(lang === 'en' ? 'removed from this phone' : 'इस फ़ोन से यह खाता हट जाएगा');
+    await page.screenshot({ path: `docs/ux/after/360-${lang}-26-settings-start-fresh.png`, fullPage: true });
+    await btn.click();
+    await expect(page.locator('[data-auth="guest"]')).toBeVisible({ timeout: 15_000 });
+    expect(await page.evaluate(() => localStorage.getItem('bk_khata'))).not.toBe(old);
+    expect(await page.evaluate((o) => Object.keys(localStorage).filter((k) => k.endsWith(o) || k === 'bk_setup_done'), old)).toEqual([]);
+    await page.click('[data-auth="guest"]');
+    await expect(page.locator('#setupShop')).toHaveValue('');
+  });
+}
+
+test('signed-in users do not get "start fresh", only log out', async ({ page }) => {
+  await fakeAuth(page);
+  await page.goto('/');
+  await page.click('[data-auth="google"]');
+  await expect(page.locator('#mic')).toBeVisible({ timeout: 15_000 });
+  await page.click('.tab[data-tab="settings"]');
+  await expect(page.locator('[data-act="logout"]')).toBeVisible();
+  await expect(page.locator('[data-act="start-fresh"]')).toHaveCount(0);
+});
