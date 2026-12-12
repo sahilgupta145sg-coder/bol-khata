@@ -284,3 +284,18 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 .remind-all .ra-progress { float: right; font-weight: 800; font-size: 18px; color: var(--brand); background: #e6efe9; border-radius: 999px; padding: 4px 12px; }
 .remind-all .amount { font-size: 40px; }
 .remind-all-btn { margin: 0 0 12px; }
+
+/* assistant plan card (ADR 005) */
+.card.plan { border-color: #cdd3f5; }
+.card.answer { border-color: #cdd3f5; }
+.plan-rows { margin-top: 10px; display: grid; gap: 8px; }
+.plan-row { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; align-items: center; background: #f6f2e8; border-radius: 14px; padding: 10px 10px 10px 8px; font-size: 16px; line-height: 1.35; }
+.plan-row.done { background: var(--pay-bg); }
+.plan-row.dropped { opacity: .45; text-decoration: line-through; }
+.plan-icon { font-size: 22px; text-align: center; }
+.plan-main .sub { font-size: 14px; color: var(--muted); }
+.plan-ok { color: var(--pay); font-weight: 800; font-size: 15px; white-space: nowrap; }
+.plan-x { width: 48px; height: 48px; border-radius: 12px; border: 2px solid #f0c1bc; background: #fff; color: var(--credit); font-size: 20px; font-weight: 800; }
+.plan-link { grid-column: 2 / -1; }
+.plan-link .btn { width: 100%; min-height: 48px; }
+.alert.ask { background: #eef1ff; color: #2f3480; font-size: 18px; }

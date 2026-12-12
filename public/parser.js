@@ -157,7 +157,7 @@
     ['sattasi', 87], ['athasi', 88], ['navasi', 89], ['nabbe', 90], ['ikyanve', 91], ['banave', 92], ['tiranave', 93],
     ['chauranave', 94], ['pachanave', 95], ['chhiyanave', 96], ['sattanave', 97], ['atthanave', 98], ['ninyanave', 99],
     // other Indian languages a shop mixes in: Marathi "shambhar" = 100
-    ['shambhar', 100]
+    ['shambhar', 100], ['shanbhar', 100]
   ];
   const EN_NUMBERS = [
     ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9],

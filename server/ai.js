@@ -259,6 +259,36 @@ async function readText(text, ctx, deps) {
 }
 
 // ---------------------------------------------------------------------------
+// One chat call returning JSON, for the shop assistant (ADR 005): reasoning ON, strict json_schema,
+// falling back to json_object on 400/422 (older deployments). Every HTTP call is booked via
+// deps.spendCall before it goes out. -> { content, usage, calls, ms }
+// ---------------------------------------------------------------------------
+async function chatJson(messages, responseFormat, deps) {
+  deps = deps || {};
+  const f = deps.fetch || fetch, base = deps.base || SARVAM_BASE, t0 = Date.now();
+  const ms = deps.ms || TIMEOUTS.clientMs;
+  let calls = 0;
+  for (const format of [responseFormat, { type: 'json_object' }]) {
+    const left = ms - (Date.now() - t0);
+    if (left <= 50) throw Object.assign(new Error('timeout'), { code: 'timeout' });
+    calls++;
+    if (deps.spendCall) deps.spendCall();
+    const body = { model: deps.model || LLM_MODEL, temperature: 0, max_tokens: deps.maxTokens || 2000, messages };
+    if (deps.reasoning) body.reasoning_effort = deps.reasoning; else body.reasoning_effort = null;
+    if (format) body.response_format = format;
+    const r = await withTimeout(left, (signal) => f(base + '/v1/chat/completions', {
+      method: 'POST', signal, headers: { 'api-subscription-key': deps.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }));
+    if ((r.status === 400 || r.status === 422) && format && format.type !== 'json_object') continue;
+    if (!r.ok) throw httpError('sarvam llm', r.status);
+    const j = await r.json();
+    const msg = j.choices && j.choices[0] && j.choices[0].message;
+    return { content: msg ? String(msg.content || '') : '', usage: j.usage || null, calls, ms: Date.now() - t0 };
+  }
+  throw httpError('sarvam llm', 400);
+}
+
+// ---------------------------------------------------------------------------
 // The whole pipeline for POST /api/understand (ADR 002 §5)
 // input: { text } (browser speech) or { wav, seconds } (recorded clip)
 // ctx:   { lang, customers, items, entries, previousCard }
@@ -342,5 +372,5 @@ module.exports = {
   aiModeFromEnv, ratesFromEnv, costInr, TIMEOUTS, STT_MODEL, LLM_MODEL,
   buildKeyterms, buildSttForm, transcribe,
   READ_SCHEMA, SYSTEM_V2, FEW_SHOTS, buildShopContext, buildChatBody, parseReadJson, readText,
-  understand, secondReadAllowed, shouldAskAi, decide
+  understand, secondReadAllowed, shouldAskAi, decide, chatJson, withTimeout
 };

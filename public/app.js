@@ -74,6 +74,10 @@
       keypad_amount: 'रकम लिखिए', keypad_phone: 'मोबाइल नंबर', done: 'ठीक', keypad_for_credit: '{name} — उधार की रकम', keypad_for_payment: '{name} — जमा की रकम',
       remind_all_btn: 'सबको याद दिलाओ', remind_all_head: '{n} ग्राहकों का {due} बाकी है — एक-एक करके भेजें', remind_all_send: '📲 भेजें ➜', remind_all_skip: 'छोड़ें',
       remind_all_stop: 'बस, रोक दो', remind_all_done: 'हो गया — {n} ग्राहकों को याद दिलाया।', remind_all_none: 'किसी का कोई बाकी नहीं।',
+      stock_last_in: 'आया {date}', stock_last_sale: 'बिका {date}',
+      plan_total: 'कुल {amount}', plan_paid: '{amount} मिले', plan_credit: '{amount} उधार', plan_edit: 'एंट्री बदलें', plan_delete: 'एंट्री हटाएँ',
+      plan_new_customer: 'नया ग्राहक', plan_customer_update: 'ग्राहक बदलें', plan_stock_out: 'माल गया', plan_threshold: 'कम होने की सीमा',
+      plan_supplier_order: 'सप्लायर को ऑर्डर', plan_setting: 'सेटिंग', plan_saved: 'सेव', plan_drop: 'यह मत करो',
       tab_stock: 'स्टॉक', stock_in_tag: 'माल आया', stock_sale_tag: 'माल बिका (कैश)', stock_recount_tag: 'गिनती', stock_new_item: 'नई चीज़',
       stock_qty: 'कितना?', stock_qty_q: 'कितना? मात्रा बोलिए या ✎ दबाइए।', stock_card_say: 'स्टॉक में लिखें? सही है दबाइए।', stock_ledger_note: 'यह सिर्फ़ स्टॉक है — किसी के खाते में नहीं जुड़ेगा।',
       stock_saved: 'स्टॉक में लिख लिया।', stock_low_say: '{name} कम है: {qty}।', stock_have: '{name}: {qty} बचा है।', stock_not_listed: '{name} स्टॉक की लिस्ट में नहीं है।',
@@ -169,6 +173,10 @@
       keypad_amount: 'Enter amount', keypad_phone: 'Mobile number', done: 'Done', keypad_for_credit: '{name} — credit amount', keypad_for_payment: '{name} — amount paid',
       remind_all_btn: 'Remind everyone', remind_all_head: '{n} customers owe {due} — send one by one', remind_all_send: '📲 Send ➜', remind_all_skip: 'Skip',
       remind_all_stop: 'Stop here', remind_all_done: 'Done — reminded {n} customers.', remind_all_none: 'Nobody owes anything.',
+      stock_last_in: 'in {date}', stock_last_sale: 'sold {date}',
+      plan_total: 'total {amount}', plan_paid: '{amount} paid', plan_credit: '{amount} credit', plan_edit: 'Change entry', plan_delete: 'Remove entry',
+      plan_new_customer: 'New customer', plan_customer_update: 'Update customer', plan_stock_out: 'Stock out', plan_threshold: 'Low-stock level',
+      plan_supplier_order: 'Order to supplier', plan_setting: 'Setting', plan_saved: 'saved', plan_drop: 'Do not do this',
       tab_stock: 'Stock', stock_in_tag: 'Stock in', stock_sale_tag: 'Sold (cash)', stock_recount_tag: 'Count', stock_new_item: 'New item',
       stock_qty: 'How much?', stock_qty_q: 'How much? Say the quantity or tap ✎.', stock_card_say: 'Add to stock? Tap Correct.', stock_ledger_note: 'Stock only — not added to anyone\'s khata.',
       stock_saved: 'Stock updated.', stock_low_say: '{name} is low: {qty}.', stock_have: '{name}: {qty} left.', stock_not_listed: '{name} is not in the stock list.',
@@ -201,6 +209,76 @@
       danger_title: 'Danger — deletes everything',
       reset_confirm: 'All entries will be deleted. Sure?', reset_done: 'Done.', upi_label: 'UPI ID',
       needs_key: 'coming soon'
+    },
+    // Regional languages (need the Sarvam key for speech): core screens. Missing keys fall back to
+    // Hindi for Marathi (same script) and to English for Tamil, Bengali and Gujarati.
+    mr: {
+      tab_home: 'बोला', tab_customers: 'ग्राहक', tab_settings: 'दुकान', tab_stock: 'स्टॉक',
+      today_credit: 'आज उधार दिले', today_paid: 'आज पैसे मिळाले', total_due: 'एकूण बाकी',
+      credit_tag: 'उधार दिले', payment_tag: 'पैसे मिळाले', before: 'आधी बाकी', after: 'आता बाकी',
+      you_said: 'तुम्ही म्हणालात', right: '✓ बरोबर आहे', wrong: '✗ चूक आहे', change_amt: '✎ रक्कम बदला', undo_btn: '↩ चूक झाली? काढा',
+      examples_title: 'असे बोला', hold: 'दाबून बोला, मग सोडा', listening: 'ऐकतोय…', thinking: 'समजून घेतोय…',
+      type_placeholder: 'किंवा इथे लिहा…', send: 'पाठवा', yes: '✓ हो', no: '✗ नाही',
+      saved: 'सेव्ह झाले', saved_bal: 'सेव्ह. {name} चे आता {balance} बाकी.', cancelled: 'ठीक आहे, रद्द.', not_clear: 'आवाज स्पष्ट आला नाही, पुन्हा बोला.',
+      ask_amount: 'किती रुपये?', ask_customer: 'कोणाच्या खात्यात?', new_tag: 'नवीन ग्राहक',
+      history: 'हिशोब', back: '← मागे', customers_title: 'ग्राहक', search: 'नावाने शोधा…', no_number: 'नंबर नाही', remind: '📲 आठवण करून द्या',
+      shop_settings: 'दुकान', shop_name: 'दुकानाचे नाव', language: 'भाषा', save: 'सेव्ह करा', voice_line: 'आवाज: ✅ चालू आहे · {engine}',
+      readback_credit: '{name}, {amount} उधार. बरोबर?', readback_payment: '{name} ने {amount} दिले. बरोबर?', readback_ok: 'बरोबर?',
+      col_date: 'तारीख', col_credit: 'उधार', col_paid: 'जमा', col_bal: 'बाकी', total_credit: 'एकूण उधार', total_paid: 'एकूण जमा',
+      wa_send: '📲 WhatsApp वर पाठवा', wa_title: 'WhatsApp संदेश तयार', balance_is: '{name} चे {balance} बाकी आहे.', balance_clear: '{name} चे काही बाकी नाही.',
+      lang_title: 'भाषा निवडा', lang_done: 'आता मी मराठीत बोलेन.', empty_home: 'अजून काही हिशोब नाही. माइक दाबा आणि बोला: “रामू 100 उधार”',
+      plan_saved: 'सेव्ह', saving_in: 'सेकंदात सेव्ह होईल — थांबवण्यासाठी "नाही" म्हणा', remind_all_btn: 'सर्वांना आठवण करा', add_phone_btn: '📱 नंबर जोडा'
+    },
+    ta: {
+      tab_home: 'பேசு', tab_customers: 'வாடிக்கையாளர்', tab_settings: 'கடை', tab_stock: 'சரக்கு',
+      today_credit: 'இன்று கடன் கொடுத்தது', today_paid: 'இன்று கிடைத்த பணம்', total_due: 'மொத்த பாக்கி',
+      credit_tag: 'கடன் கொடுத்தது', payment_tag: 'பணம் கிடைத்தது', before: 'முன் பாக்கி', after: 'இப்போது பாக்கி',
+      you_said: 'நீங்கள் சொன்னது', right: '✓ சரி', wrong: '✗ தவறு', change_amt: '✎ தொகையை மாற்று', undo_btn: '↩ தவறா? நீக்கு',
+      examples_title: 'இப்படிச் சொல்லுங்கள்', hold: 'அழுத்திப் பேசுங்கள், பின் விடுங்கள்', listening: 'கேட்கிறேன்…', thinking: 'புரிந்துகொள்கிறேன்…',
+      type_placeholder: 'அல்லது இங்கே எழுதுங்கள்…', send: 'அனுப்பு', yes: '✓ ஆம்', no: '✗ இல்லை',
+      saved: 'சேமிக்கப்பட்டது', saved_bal: 'சேமித்தது. {name} இப்போது {balance} பாக்கி.', cancelled: 'சரி, ரத்து.', not_clear: 'குரல் தெளிவாக இல்லை, மீண்டும் சொல்லுங்கள்.',
+      ask_amount: 'எத்தனை ரூபாய்?', ask_customer: 'யாருடைய கணக்கில்?', new_tag: 'புதிய வாடிக்கையாளர்',
+      history: 'கணக்கு', back: '← பின்', customers_title: 'வாடிக்கையாளர்கள்', search: 'பெயரால் தேடு…', no_number: 'எண் இல்லை', remind: '📲 நினைவூட்டு',
+      shop_settings: 'கடை', shop_name: 'கடையின் பெயர்', language: 'மொழி', save: 'சேமி', voice_line: 'குரல்: ✅ இயங்குகிறது · {engine}',
+      readback_credit: '{name}, {amount} கடன். சரியா?', readback_payment: '{name} {amount} கொடுத்தார். சரியா?', readback_ok: 'சரியா?',
+      col_date: 'தேதி', col_credit: 'கடன்', col_paid: 'வரவு', col_bal: 'பாக்கி', total_credit: 'மொத்த கடன்', total_paid: 'மொத்த வரவு',
+      wa_send: '📲 WhatsApp-ல் அனுப்பு', wa_title: 'WhatsApp செய்தி தயார்', balance_is: '{name} {balance} பாக்கி.', balance_clear: '{name} பாக்கி இல்லை.',
+      lang_title: 'மொழியைத் தேர்ந்தெடுங்கள்', lang_done: 'இனி நான் தமிழில் பேசுவேன்.', empty_home: 'இன்னும் கணக்கு இல்லை. மைக்கை அழுத்தி சொல்லுங்கள்: “ராமு 100 கடன்”',
+      plan_saved: 'சேமித்தது', saving_in: 'வினாடியில் சேமிக்கப்படும் — நிறுத்த "இல்லை" சொல்லுங்கள்', remind_all_btn: 'எல்லோருக்கும் நினைவூட்டு', add_phone_btn: '📱 எண் சேர்'
+    },
+    bn: {
+      tab_home: 'বলুন', tab_customers: 'গ্রাহক', tab_settings: 'দোকান', tab_stock: 'স্টক',
+      today_credit: 'আজ ধার দেওয়া', today_paid: 'আজ টাকা পাওয়া', total_due: 'মোট বাকি',
+      credit_tag: 'ধার দেওয়া', payment_tag: 'টাকা পাওয়া', before: 'আগের বাকি', after: 'এখন বাকি',
+      you_said: 'আপনি বললেন', right: '✓ ঠিক আছে', wrong: '✗ ভুল', change_amt: '✎ টাকা বদলান', undo_btn: '↩ ভুল হয়েছে? মুছুন',
+      examples_title: 'এভাবে বলুন', hold: 'চেপে ধরে বলুন, তারপর ছাড়ুন', listening: 'শুনছি…', thinking: 'বুঝছি…',
+      type_placeholder: 'অথবা এখানে লিখুন…', send: 'পাঠান', yes: '✓ হ্যাঁ', no: '✗ না',
+      saved: 'সেভ হয়েছে', saved_bal: 'সেভ। {name} এর এখন {balance} বাকি।', cancelled: 'ঠিক আছে, বাতিল।', not_clear: 'আওয়াজ পরিষ্কার নয়, আবার বলুন।',
+      ask_amount: 'কত টাকা?', ask_customer: 'কার খাতায়?', new_tag: 'নতুন গ্রাহক',
+      history: 'হিসাব', back: '← ফিরে যান', customers_title: 'গ্রাহক', search: 'নাম দিয়ে খুঁজুন…', no_number: 'নম্বর নেই', remind: '📲 মনে করান',
+      shop_settings: 'দোকান', shop_name: 'দোকানের নাম', language: 'ভাষা', save: 'সেভ করুন', voice_line: 'আওয়াজ: ✅ চালু · {engine}',
+      readback_credit: '{name}, {amount} ধার। ঠিক?', readback_payment: '{name} {amount} দিলেন। ঠিক?', readback_ok: 'ঠিক?',
+      col_date: 'তারিখ', col_credit: 'ধার', col_paid: 'জমা', col_bal: 'বাকি', total_credit: 'মোট ধার', total_paid: 'মোট জমা',
+      wa_send: '📲 WhatsApp-এ পাঠান', wa_title: 'WhatsApp বার্তা তৈরি', balance_is: '{name} এর {balance} বাকি।', balance_clear: '{name} এর কোনো বাকি নেই।',
+      lang_title: 'ভাষা বেছে নিন', lang_done: 'এখন থেকে আমি বাংলায় কথা বলব।', empty_home: 'এখনও কোনো হিসাব নেই। মাইক চেপে বলুন: “রামু 100 ধার”',
+      plan_saved: 'সেভ', saving_in: 'সেকেন্ডে সেভ হবে — থামাতে "না" বলুন', remind_all_btn: 'সবাইকে মনে করান', add_phone_btn: '📱 নম্বর যোগ করুন'
+    },
+    gu: {
+      tab_home: 'બોલો', tab_customers: 'ગ્રાહક', tab_settings: 'દુકાન', tab_stock: 'સ્ટોક',
+      today_credit: 'આજે ઉધાર આપ્યું', today_paid: 'આજે પૈસા મળ્યા', total_due: 'કુલ બાકી',
+      credit_tag: 'ઉધાર આપ્યું', payment_tag: 'પૈસા મળ્યા', before: 'પહેલાં બાકી', after: 'હવે બાકી',
+      you_said: 'તમે કહ્યું', right: '✓ સાચું છે', wrong: '✗ ખોટું છે', change_amt: '✎ રકમ બદલો', undo_btn: '↩ ભૂલ થઈ? હટાવો',
+      examples_title: 'આ રીતે બોલો', hold: 'દબાવીને બોલો, પછી છોડો', listening: 'સાંભળું છું…', thinking: 'સમજું છું…',
+      type_placeholder: 'અથવા અહીં લખો…', send: 'મોકલો', yes: '✓ હા', no: '✗ ના',
+      saved: 'સેવ થયું', saved_bal: 'સેવ. {name} ના હવે {balance} બાકી.', cancelled: 'ઠીક છે, રદ.', not_clear: 'અવાજ સ્પષ્ટ નથી, ફરી બોલો.',
+      ask_amount: 'કેટલા રૂપિયા?', ask_customer: 'કોના ખાતામાં?', new_tag: 'નવો ગ્રાહક',
+      history: 'હિસાબ', back: '← પાછા', customers_title: 'ગ્રાહકો', search: 'નામથી શોધો…', no_number: 'નંબર નથી', remind: '📲 યાદ અપાવો',
+      shop_settings: 'દુકાન', shop_name: 'દુકાનનું નામ', language: 'ભાષા', save: 'સેવ કરો', voice_line: 'અવાજ: ✅ ચાલુ છે · {engine}',
+      readback_credit: '{name}, {amount} ઉધાર. બરાબર?', readback_payment: '{name} એ {amount} આપ્યા. બરાબર?', readback_ok: 'બરાબર?',
+      col_date: 'તારીખ', col_credit: 'ઉધાર', col_paid: 'જમા', col_bal: 'બાકી', total_credit: 'કુલ ઉધાર', total_paid: 'કુલ જમા',
+      wa_send: '📲 WhatsApp પર મોકલો', wa_title: 'WhatsApp સંદેશ તૈયાર', balance_is: '{name} ના {balance} બાકી છે.', balance_clear: '{name} નું કંઈ બાકી નથી.',
+      lang_title: 'ભાષા પસંદ કરો', lang_done: 'હવે હું ગુજરાતીમાં વાત કરીશ.', empty_home: 'હજી કોઈ હિસાબ નથી. માઇક દબાવીને બોલો: “રામુ 100 ઉધાર”',
+      plan_saved: 'સેવ', saving_in: 'સેકંડમાં સેવ થશે — રોકવા "ના" બોલો', remind_all_btn: 'બધાને યાદ અપાવો', add_phone_btn: '📱 નંબર ઉમેરો'
     }
   };
   const LANGS = [
@@ -220,9 +298,11 @@
     tab: 'home', detailId: null, ctx: null, failures: 0, listening: false, countdown: null,
     queue: JSON.parse(localStorage.getItem('bk_queue') || '[]')
   };
-  const uiLang = () => (app.state && app.state.shop.language === 'en' ? 'en' : 'hi');
+  // the screen language: hi, en, or a regional one with its own table (mr, ta, bn, gu)
+  const uiLang = () => { const l = app.state && app.state.shop.language; return l && T[l] ? l : 'hi'; };
   function t(key, vars) {
-    let s = (T[uiLang()][key] != null ? T[uiLang()][key] : T.hi[key]) || key;
+    const l = uiLang(), fb = l === 'mr' || l === 'hi' ? T.hi : T.en;
+    let s = (T[l][key] != null ? T[l][key] : fb[key] != null ? fb[key] : T.hi[key]) || key;
     for (const k in vars || {}) s = s.split('{' + k + '}').join(vars[k]);
     return s;
   }
@@ -328,7 +408,7 @@
   // dropped (with the shopkeeper's own words shown) and the rest of the queue keeps flowing.
   const retryable = (e) => !e || !e.status || e.status >= 500 || [401, 408, 429].includes(e.status);
   // The server's own words for an error (message_hi / message_en), in the UI language
-  const srvMsg = (body) => (body && (uiLang() === 'en' ? body.message_en : body.message_hi)) || '';
+  const srvMsg = (body) => { if (!body) return ''; const l = uiLang(); return body['message_' + l] || (l === 'hi' || l === 'mr' ? body.message_hi : body.message_en) || ''; };
   const errMsg = (e) => srvMsg(e && e.body) || String((e && e.message) || e);
 
   // Speech/AI limits (rate_limited, ai_budget_exceeded, ai_failed): carry on with Chrome speech + the
@@ -433,7 +513,7 @@
   };
   function spokenForm(text) {
     let s = String(text).replace(/₹\s?(\d{1,3}(?:,\d{2,3})*(?:\.\d+)?)/g, (m, n) => n.replace(/,/g, '') + (uiLang() === 'en' ? ' rupees' : ' rupaye'));
-    if (uiLang() === 'en') return s;
+    if (uiLang() !== 'hi') return s;               // Roman → Devanagari only helps the Hindi voice
     return s.replace(/[A-Za-z]+/g, (w) => DEVA[w.toLowerCase()] || w);
   }
   function pickVoice(lang) {
@@ -485,7 +565,7 @@
     speakingUntil = Date.now() + 15000;
     await new Promise((resolve) => {
       const u = new SpeechSynthesisUtterance(spokenForm(text));
-      const lang = uiLang() === 'en' ? 'en-IN' : 'hi-IN';
+      const lang = speechLang();
       u.lang = lang;
       const v = pickVoice(lang);
       if (v) u.voice = v;
@@ -736,8 +816,22 @@
     const early = P.parseCommand(text);
     if (early && ['set_language', 'help'].includes(early.cmd)) { stopCountdown(); cancelAutoListen(); app.ctx = null; return runCommand(early); }
 
+    // the assistant asked a follow-up ("क्या-क्या मँगवाना है?"): the reply continues the same conversation
+    if (ctx && ctx.type === 'ask') {
+      const plan = await askAssistant(text);
+      if (plan) return showPlan(plan, text);
+      app.ctx = null;
+      if (opts.auto) return;
+    }
+    // a plan waiting for its one tap: "haan" / "nahi" work too
+    if (ctx && ctx.type === 'plan') {
+      const pr = P.parse(text, { customers: customers() });
+      if (pr.isConfirm && !pr.isDeny) return confirmCtx();
+      if (pr.isDeny) return cancelCtx();
+      if (opts.auto) return;
+    }
     // a card is waiting for an answer
-    if (ctx) {
+    if (ctx && ctx.type !== 'ask' && ctx.type !== 'plan') {
       if (ctx.type === 'phone') return phoneUtterance(text);
       const r = P.parse(text, { customers: customers() });
       if (r.isConfirm && !r.isDeny) return confirmCtx();
@@ -770,6 +864,11 @@
     }
     if (opts.auto) return;
     app.ctx = null;
+    // ADR 005: with AI on, the shop assistant reads every sentence first; rules only as the fallback
+    if (useAssistant()) {
+      const plan = await askAssistant(text);
+      if (plan) { app.failures = 0; return showPlan(plan, text); }
+    }
     const cmd = P.parseCommand(text);
     if (cmd) return runCommand(cmd);
     let r = P.parse(text, { customers: customers() });
@@ -1212,6 +1311,7 @@
     if (ctx.type === 'command') return ctx.run();
     if (ctx.type === 'entry') return saveEntry(ctx.data);
     if (ctx.type === 'stock') return saveStock(ctx);
+    if (ctx.type === 'plan') return confirmPlan(ctx);
     if (ctx.type === 'multi') return saveMulti(ctx.data);
     if (ctx.type === 'newcust') {
       const r = ctx.data;
@@ -1473,6 +1573,13 @@
   }
   const withJi = (n) => /(\bji|जी)\s*$/i.test(n) ? n : n + ' ji';
   function waLink(phone, text) { return 'https://wa.me/91' + phone + '?text=' + encodeURIComponent(text); }
+  // any stored/spoken number ("98765 43210", "+91 98765…", "098765…") -> wa.me/91<10 digits>; none -> WhatsApp's own chooser
+  function waAny(phone, text) {
+    const d = String(phone || '').replace(/\D/g, '');
+    return d.length >= 10 ? waLink(d.slice(-10), text) : 'https://wa.me/?text=' + encodeURIComponent(text);
+  }
+  // a link the server built is used only if it is a plain wa.me link
+  const serverWa = (a) => (a && a.whatsapp && typeof a.whatsapp.url === 'string' && /^https:\/\/wa\.me\/\d*\?text=/.test(a.whatsapp.url) ? a.whatsapp.url : null);
   // A tap on a real link always opens WhatsApp; a tab opened by voice alone would be blocked by the browser.
   async function showWhatsApp(c, text, spoken, note) {
     app.ctx = null;
@@ -1505,14 +1612,19 @@
     const langName = (code) => { const l = LANGS.find((x) => x.code === code); return l ? l.sub.split(' ')[0] : code; };
     const fallbackNote = lang && !(lang in known) ? t('remind_lang_fallback', { lang: langName(lang), used: langName(en ? 'en' : 'hi') }) : '';
     const fmt = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-    const recent = app.state.entries.filter((e) => e.customer_id === c.id).slice(0, 4);
+    // the last 30 days, oldest first, like a paper statement (at most 12 lines; else the last 4 entries)
+    const since = Date.now() - 30 * 86400000;
+    const mine = app.state.entries.filter((e) => e.customer_id === c.id);
+    let recent = mine.filter((e) => new Date(e.created_at).getTime() >= since).slice(0, 12);
+    if (!recent.length) recent = mine.slice(0, 4);
+    recent = recent.slice().reverse();
     const lines = recent.map((e) => `• ${fmt(e.created_at)}: ${e.intent === 'payment' ? (en ? 'paid' : 'jama') : (en ? 'credit' : 'udhaar')} ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}`).join('\n');
     const upiId = shop.upi_id;
     // F27: a upi://pay link with the due amount filled in; on the customer's phone a tap opens their UPI app
     const pay = upiId ? upiLink(c.balance) : '';
     const text = en
-      ? `Hello ${c.display_name} 🙏\nThis is a gentle reminder from ${shop.name}.\nYour balance: *${rupees(c.balance)}*\n${lines}${upiId ? '\nPay by UPI to: ' + upiId + '\nTap to pay: ' + pay : ''}\nThank you!`
-      : `Namaste ${withJi(c.display_name)} 🙏\n${shop.name} mein aapka *${rupees(c.balance)}* baaki hai.\n${lines}${upiId ? '\nUPI se bhejein: ' + upiId + '\nSeedha pay karein: ' + pay : ''}\nDhanyavaad!`;
+      ? `Hello ${c.display_name} 🙏\nThis is a gentle reminder from ${shop.name}.\nLast 30 days:\n${lines}\nBalance due: *${rupees(c.balance)}*${upiId ? '\nPay by UPI to: ' + upiId + '\nTap to pay: ' + pay : ''}\nThank you!`
+      : `Namaste ${withJi(c.display_name)} 🙏\n${shop.name} ka pichhle 30 din ka hisaab:\n${lines}\nKul baaki: *${rupees(c.balance)}*${upiId ? '\nUPI se bhejein: ' + upiId + '\nSeedha pay karein: ' + pay : ''}\nDhanyavaad!`;
     return { text, fallbackNote };
   }
 
@@ -1694,7 +1806,7 @@
     render();
     renderStage(hintHtml());
     toast('🌐 ' + l.label);
-    await speak(code === 'en' ? t('lang_done') : code === 'hi' ? t('lang_done') : l.hello);
+    await speak(t('lang_done'));
   }
 
   // App commands spoken instead of tapped
@@ -2074,6 +2186,13 @@
         catch (err) { toast(errMsg(err)); }
         return;
       }
+      case 'plan-drop': {
+        const ctx = app.ctx; if (!ctx || ctx.type !== 'plan') return;
+        const i = +b.dataset.i;
+        if (ctx.dropped.has(i)) ctx.dropped.delete(i); else ctx.dropped.add(i);
+        return drawPlan();
+      }
+      case 'remind-all-plan': return startRemindAll(b.dataset.min || null, null, !!b.dataset.strict);
       case 'stock-reorder': app.tab = 'home'; $('#view').innerHTML = ''; render(); return renderStockReorder();
       case 'stock-qty': {
         const ctx = app.ctx; if (!ctx || ctx.type !== 'stock') return;
@@ -2299,11 +2418,145 @@
   })();
 
   // ---------------------------------------------------------------------------
+  // Shop assistant (ADR 005): with AI on, every sentence goes to POST /api/assistant first. The server
+  // returns a plan { say, ask, actions[] }; 'auto' actions are already done (amounts verified against the
+  // words), 'confirm' actions wait for one tap here. Rules are the fallback (offline, no AI, timeout 4.5 s).
+  // ---------------------------------------------------------------------------
+  const useAssistant = () => !!(app.config.understand && navigator.onLine && !app.offline);
+  async function askAssistant(text) {
+    setLive(text + '  · ' + t('thinking'));
+    try {
+      const call = post('/api/assistant', { text, conversation_id: app.conv || null, lang: app.state.shop.language });
+      const res = await Promise.race([call, new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 4500))]);
+      setLive(text);
+      if (!res || res.fallback === 'rules' || res.fallback) return null;
+      return res;
+    } catch (e) {
+      setLive(text);
+      if (e && e.status) handleAiError(e.status, e.body);
+      return null;                                 // the rules card takes over
+    }
+  }
+  const ACT_ICON = { 'ledger.sale': '🧾', 'ledger.payment': '💵', 'ledger.edit': '✎', 'ledger.delete': '🗑', 'customer.add': '👤', 'customer.update': '👤',
+    'stock.in': '📦', 'stock.out': '📦', 'stock.recount': '📦', 'stock.threshold': '📦', 'reminder.customer': '📲', 'reminder.all': '📲',
+    'supplier.order': '🚚', 'supplier.set': '🚚', 'settings.set': '⚙️' };
+  const custName = (cu) => (cu ? (cu.id && customerById(cu.id) ? customerById(cu.id).display_name : (cu.new_name || cu.name || '')) : '');
+  const itemsLine = (items) => (items || []).map((i) => [i.name, i.qty != null ? qtyText(i.qty, i.unit) : ''].filter(Boolean).join(' ') + (i.price != null ? ' ₹' + i.price : '')).join(', ');
+  // one line of words per action: only numbers that are in the plan, never computed here
+  function actionText(a) {
+    switch (a.type) {
+      case 'ledger.sale': {
+        const parts = [];
+        if (a.total != null) parts.push(t('plan_total', { amount: rupees(a.total) }));
+        if (a.paid) parts.push(t('plan_paid', { amount: rupees(a.paid) }));
+        if (a.credit) parts.push(t('plan_credit', { amount: rupees(a.credit) }));
+        return `<b>${esc(custName(a.customer))}</b> · ${parts.join(' · ')}${a.items && a.items.length ? `<div class="sub">🛒 ${esc(itemsLine(a.items))}</div>` : ''}`;
+      }
+      case 'ledger.payment': return `<b>${esc(custName(a.customer))}</b> · ${t('plan_paid', { amount: rupees(a.amount) })}`;
+      case 'ledger.edit': return t('plan_edit') + (a.amount != null ? ' → ' + rupees(a.amount) : '');
+      case 'ledger.delete': return t('plan_delete');
+      case 'customer.add': return t('plan_new_customer') + ': <b>' + esc(a.name) + '</b>' + (a.phone ? ' · 📱 ' + esc(a.phone) : '');
+      case 'customer.update': return t('plan_customer_update') + ': <b>' + esc(custName({ id: a.id }) || a.name || '') + '</b>' + (a.phone ? ' · 📱 ' + esc(a.phone) : '');
+      case 'stock.in': return t('stock_in_tag') + ': ' + esc(itemsLine(a.items));
+      case 'stock.out': return t('plan_stock_out') + ': ' + esc(itemsLine(a.items));
+      case 'stock.recount': return t('stock_recount_tag') + ': ' + esc(itemsLine([Object.assign({ name: a.item }, a)]));
+      case 'stock.threshold': return t('plan_threshold') + ': ' + esc(itemsLine([Object.assign({ name: a.item }, a)]));
+      case 'reminder.customer': return t('remind') + ': <b>' + esc(custName({ id: a.customer_id })) + '</b>';
+      case 'reminder.all': return t('remind_all_btn') + (a.min_due ? ' (≥ ' + rupees(a.min_due) + ')' : '');
+      case 'supplier.order': return t('plan_supplier_order') + ': ' + esc(itemsLine(a.items));
+      case 'supplier.set': return t('stock_distributor') + ': ' + esc([a.name, a.phone].filter(Boolean).join(' · '));
+      case 'settings.set': return t('plan_setting') + ': ' + esc(Object.keys(a).filter((k) => !['type', 'spoken', 'status', 'id', 'result'].includes(k)).map((k) => k + ' = ' + a[k]).join(', '));
+      default: return esc(a.type);
+    }
+  }
+  const isDone = (a) => a.status === 'auto' || a.status === 'done';
+  // a WhatsApp button for actions that send something (statement text comes from the server when it has it)
+  function actionLink(a) {
+    if (a.type === 'reminder.customer') {
+      const c = customerById(a.customer_id);
+      if (!c) return '';
+      if (!c.phone) return `<button class="btn ghost small" data-act="link-phone" data-id="${c.id}">${t('add_phone_btn')}</button>`;
+      const text = (a.whatsapp && a.whatsapp.text) || reminderText(c).text;
+      return `<a class="btn wa-btn small" href="${esc(serverWa(a) || waAny(c.phone, text))}" target="_blank" rel="noopener" data-wa="1">${t('wa_send')}</a>`;
+    }
+    if (a.type === 'reminder.all') return `<button class="btn primary small" data-act="remind-all-plan" data-min="${esc(a.min_due || '')}" data-strict="${a.strict ? 1 : ''}">📲 ${t('remind_all_btn')}</button>`;
+    if (a.type === 'supplier.order') {
+      const d = app.stock && app.stock.settings && app.stock.settings.distributor;
+      const text = (a.whatsapp && a.whatsapp.text) || supplierText(a.items);
+      const phone = (a.whatsapp && a.whatsapp.phone) || (d && d.phone) || '';
+      const href = serverWa(a) || waAny(phone, text);
+      return `<a class="btn wa-btn small" href="${esc(href)}" target="_blank" rel="noopener" data-wa="1">${t('wa_send')}</a>`;
+    }
+    return '';
+  }
+  function supplierText(items) {
+    const shop = app.state.shop.name;
+    const en = uiLang() === 'en';
+    return [`*${shop} - ${en ? 'To order' : 'Mangwana hai'}*`].concat((items || []).map((i, n) => `${n + 1}. ${i.name}${i.qty != null ? ' - ' + qtyText(i.qty, i.unit) : ''}`)).join('\n');
+  }
+  async function showPlan(plan, text) {
+    app.conv = plan.conversation_id || app.conv || null;
+    app.lastPlan = plan;
+    if (plan.state) { setState(plan.state); render(); }
+    const acts = (plan.actions || []).map((a, i) => Object.assign({ _i: i }, a));
+    const answers = acts.filter((a) => a.type === 'answer');
+    const rows = acts.filter((a) => a.type !== 'answer');
+    const pending = rows.filter((a) => a.status === 'confirm');
+    const say = plan.ask || plan.say || (answers[0] && answers[0].text) || '';
+    if (plan.ask) app.ctx = { type: 'ask', plan };
+    else if (pending.length) app.ctx = { type: 'plan', plan, rows, dropped: new Set() };
+    else app.ctx = null;
+    if (!rows.length && !plan.ask) {
+      // a question: a clean text card
+      renderStage(`<div class="card answer"><div class="msg">${esc(plan.say || '')}</div>${answers.filter((a) => a.text && a.text !== plan.say).map((a) => `<div class="msg">${esc(a.text)}</div>`).join('')}</div>`);
+      await speak(say);
+      return;
+    }
+    drawPlan(text);
+    await speak(say);
+    if (plan.ask) { const inp = $('#typeInput'); if (inp && !canListen()) inp.focus(); return autoListen(); }
+  }
+  function drawPlan(text) {
+    const ctx = app.ctx;
+    const plan = ctx && ctx.plan ? ctx.plan : app.lastPlan;
+    if (!plan) return;
+    app.lastPlan = plan;
+    const dropped = (ctx && ctx.dropped) || new Set();
+    const rows = (plan.actions || []).map((a, i) => Object.assign({ _i: i }, a)).filter((a) => a.type !== 'answer');
+    const pending = rows.filter((a) => a.status === 'confirm' && !dropped.has(a._i));
+    renderStage(`<div class="card plan">
+      ${plan.say ? `<div class="msg">${esc(plan.say)}</div>` : ''}
+      ${plan.ask ? `<div class="alert ask">❓ ${esc(plan.ask)}</div>` : ''}
+      <div class="plan-rows">${rows.map((a) => `<div class="plan-row ${isDone(a) ? 'done' : dropped.has(a._i) ? 'dropped' : 'pending'}">
+        <div class="plan-icon">${ACT_ICON[a.type] || '•'}</div><div class="plan-main">${actionText(a)}</div>
+        ${isDone(a) ? `<div class="plan-ok">✓ ${t('plan_saved')}</div>` : a.status === 'confirm' ? `<button class="plan-x" data-act="plan-drop" data-i="${a._i}" aria-label="${t('plan_drop')}">${dropped.has(a._i) ? '↩' : '✕'}</button>` : ''}
+        ${actionLink(a) ? `<div class="plan-link">${actionLink(a)}</div>` : ''}</div>`).join('')}</div>
+      ${text ? `<div class="heard">🎙 ${t('you_said')}: “${esc(text)}”</div>` : ''}
+      ${app.ctx && app.ctx.type === 'plan' ? `<div class="actions two card-actions"><button class="btn yes" data-act="confirm" ${pending.length ? '' : 'disabled'}>${t('right')}</button>
+        <button class="btn no" data-act="cancel">${t('wrong')}</button></div>` : ''}</div>`);
+  }
+  async function confirmPlan(ctx) {
+    const ids = ctx.rows.filter((a) => a.status === 'confirm' && !ctx.dropped.has(a._i)).map((a) => (a.id != null ? a.id : a._i));
+    app.ctx = null;
+    try {
+      const res = await post('/api/assistant/confirm', { plan_id: ctx.plan.plan_id, conversation_id: app.conv, action_ids: ids });
+      if (res && res.state) { setState(res.state); render(); }
+      for (const a of ctx.plan.actions || []) if (a.status === 'confirm') a.status = ids.includes(a.id != null ? a.id : (ctx.plan.actions.indexOf(a))) ? 'done' : 'dropped';
+      ctx.plan.ask = null;
+      drawPlan();
+      setLive('');
+      await speak(t('saved'));
+      loadStock();
+    } catch (e) { sayAndShowError(errMsg(e)); }
+  }
+
+  // ---------------------------------------------------------------------------
   // Stock (ADR 003): optional, its own document on the server; it never writes the ledger.
   // Stock cards always wait for a tap (never auto-save); quantities only as spoken.
   // ---------------------------------------------------------------------------
   const Stock = window.BolStock || null;
   const stockOn = () => !!(Stock && app.config.stock && app.stock && app.stock.enabled && !app.stock.paused);
+  const shortDate = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
   const stockItems = () => (app.stock && app.stock.items) || [];
   const cid = () => 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   async function loadStock() {
@@ -2369,7 +2622,7 @@
     if (!st.reorder || !st.reorder.length) return showInfo(t('stock_nothing_low'));
     const text = (st.reorder_text && (uiLang() === 'en' ? st.reorder_text.en : st.reorder_text.hi)) || '';
     const d = st.settings && st.settings.distributor;
-    const href = d && d.phone ? 'https://wa.me/' + d.phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(text) : 'https://wa.me/?text=' + encodeURIComponent(text);
+    const href = waAny(d && d.phone, text);
     app.ctx = null;
     renderStage(`<div class="card wa"><div class="kicker">📦 ${t('stock_reorder')}</div><div class="wa-bubble">${esc(text).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>
       <a class="btn wa-btn" href="${esc(href)}" target="_blank" rel="noopener" data-wa="1">${t('wa_send')}</a></div>`);
@@ -2408,7 +2661,7 @@
       ${st.paused ? `<div class="keyless-note">⏸ ${t('stock_paused_note')}</div>` : ''}
       <div class="list" id="slist">${items.map((i) => `<div class="row"><div class="avatar">📦</div>
         <div class="main"><div class="title">${esc(i.name)}${i.low ? ` <span class="badge red">${t('stock_low')}</span>` : ''}</div>
-        <div class="sub">${t('stock_on_hand')}</div></div><div class="amt ${i.low ? 'due' : ''}">${esc(uiLang() === 'en' ? i.on_hand_display : i.on_hand_display_hi)}</div></div>`).join('') || `<div class="row empty"><div class="sub">${t('stock_empty')}</div></div>`}</div>
+        <div class="sub">${t('stock_on_hand')}${i.last_in_at ? ' · ' + t('stock_last_in', { date: shortDate(i.last_in_at) }) : ''}${i.last_sale_at ? ' · ' + t('stock_last_sale', { date: shortDate(i.last_sale_at) }) : ''}</div></div><div class="amt ${i.low ? 'due' : ''}">${esc(uiLang() === 'en' ? i.on_hand_display : i.on_hand_display_hi)}</div></div>`).join('') || `<div class="row empty"><div class="sub">${t('stock_empty')}</div></div>`}</div>
       ${(st.reorder || []).length ? `<div class="actions"><button class="btn primary" data-act="stock-reorder">📲 ${t('stock_reorder')} (${st.reorder.length})</button></div>` : ''}`;
   }
   function stockSettingsHtml() {

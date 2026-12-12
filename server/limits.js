@@ -58,13 +58,15 @@ const COST = {
   sttPerSecond: 30 / 3600,
   ttsPerChar: 30 / 10000,
   parse: 0.10,
-  ask: 0.20
+  ask: 0.20,
+  assistant: 0.30   // one reasoning call over the shop snapshot (corrected from `usage` when it comes back)
 };
 function estimateCost(kind, { seconds = 0, chars = 0 } = {}) {
   if (kind === 'stt') return Math.max(1, seconds) * COST.sttPerSecond;
   if (kind === 'tts') return Math.max(1, chars) * COST.ttsPerChar;
   if (kind === 'parse') return COST.parse;
   if (kind === 'ask') return COST.ask;
+  if (kind === 'assistant') return COST.assistant;
   return 0;
 }
 

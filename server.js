@@ -33,6 +33,8 @@ const V = require('./server/validate.js');
 const AI = require('./server/ai.js');
 const Auth = require('./auth.js');
 const Stock = require('./stock.js');
+const Assistant = require('./server/assistant.js');
+const { Readable } = require('stream');
 const aiProviderOf = (k) => (k.anthropic ? 'anthropic' : k.llm ? 'llm' : k.sarvam ? 'sarvam' : null);
 
 // ---------------------------------------------------------------------------
@@ -633,6 +635,17 @@ async function handleApi(req, res, url) {
     const b = await readJson(req);
     for (const k of ['name', 'upi_id', 'owner_name']) if (typeof b[k] === 'string') S().db.shop[k] = b[k].trim().slice(0, 80);
     if (typeof b.language === 'string') S().db.shop.language = V.lang(b.language, S().db.shop.language || 'hi');
+    // the supplier the shop orders from (assistant: "supplier ko order bhejo")
+    if (b.supplier && typeof b.supplier === 'object' && !Array.isArray(b.supplier)) {
+      const sup = Object.assign({}, S().db.shop.supplier);
+      if (typeof b.supplier.name === 'string') sup.name = b.supplier.name.trim().slice(0, 40);
+      if (b.supplier.phone !== undefined) {
+        const v = Parser.validatePhone(String(b.supplier.phone || '').slice(0, 40));
+        if (!v.ok) return fail(res, 400, 'bad_request', { field: 'supplier.phone' });
+        sup.phone = v.phone;
+      }
+      S().db.shop.supplier = sup;
+    }
     await commit();
     return send(res, 200, stateView());
   }
@@ -857,6 +870,8 @@ async function handleApi(req, res, url) {
   }
 
   if (p === '/api/understand' && m === 'POST') return understandRoute(req, res, url);
+  if (p === '/api/assistant' && m === 'POST') return assistantRoute(req, res);
+  if (p === '/api/assistant/confirm' && m === 'POST') return assistantConfirm(req, res);
 
   // stock (ADR 003): its own document; it only reads the ledger
   if (A().stock && (p === '/api/stock' || p.startsWith('/api/stock/'))) {
@@ -872,6 +887,147 @@ async function handleApi(req, res, url) {
   }
 
   return fail(res, 404, 'not_found');
+}
+
+// ---------------------------------------------------------------------------
+// Shop assistant (ADR 005): POST /api/assistant { text, lang? } and /api/assistant/confirm
+// ---------------------------------------------------------------------------
+// The phone gives up at 4.5 s and then uses its rules. So the whole answer must be back before that,
+// and nothing may be saved after it (the phone would save the same thing again from its rules).
+const ASSIST_FIRST_MS = 3800, ASSIST_DEADLINE_MS = 4300, ASSIST_SECOND_MIN_MS = 1500;
+const PHONE_TIMEOUT_MS = 4500, WRITE_MARGIN_MS = 600;   // writes only start with ≥ 600 ms left before the phone gives up
+const ASSIST_WRITES = new Set(['ledger.sale', 'ledger.payment', 'ledger.edit', 'ledger.delete', 'customer.add', 'customer.update',
+  'stock.in', 'stock.out', 'stock.recount', 'stock.threshold', 'supplier.set', 'settings.set']);
+const fallbackRules = (res, reason, extra) => send(res, 200, Object.assign({ fallback: 'rules', reason }, extra || {}));
+
+// what the assistant needs to know about this khata right now (and to act on it)
+async function assistantContext(req) {
+  const app = A(), slot = S();
+  const customers = slot.db.customers.map(customerView);
+  let stock = null;
+  if (app.stockOn && slot.key !== 'default') {
+    const r = await app.inject(req, 'GET', '/api/stock');
+    if (r.status === 200 && r.json) stock = { on: !!(r.json.enabled && !r.json.paused), enabled: !!r.json.enabled, items: (r.json.items || []).slice(), settings: r.json.settings || {} };
+  }
+  const shop = slot.db.shop;
+  const dist = stock && stock.settings && stock.settings.distributor;
+  const supplier = shop.supplier && (shop.supplier.name || shop.supplier.phone) ? shop.supplier : dist ? { name: dist.name || null, phone: String(dist.phone || '').replace(/^\+91/, '') } : null;
+  return { customers, stock, shop, supplier };
+}
+// an in-process request to this same app, as this same caller (same khata, same sign-in)
+const apiAs = (req) => (method, path, body) => A().inject(req, method, path, body);
+
+async function assistantRoute(req, res) {
+  const app = A(), slot = S();
+  const b = await readJson(req, BODY.ai);
+  const text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (!text) return fail(res, 400, 'bad_request');
+  // the phone's conversation id is echoed back; the memory itself is per khata on the server
+  const conversationId = typeof b.conversation_id === 'string' && /^[\w-]{1,64}$/.test(b.conversation_id) ? b.conversation_id : 'cv_' + crypto.randomBytes(6).toString('hex');
+  if (!app.keys.sarvam || app.assistantProvider !== 'sarvam') return fallbackRules(res, 'no_key');
+  if (app.aiMode === 'off') return fallbackRules(res, 'off');
+  if (!allowCall(req, res, 'assistant')) return;
+  if (app.budget.over(req.clientIp)) { const [hi, en] = MSG.ai_budget_exceeded; return fallbackRules(res, 'budget', { message_hi: hi, message_en: en }); }
+  if (!app.limiter.check([{ key: 'aiq:k:' + slot.key, perDay: app.limits.aiPerDay }]).ok) return fallbackRules(res, 'quota');
+  const lang = V.lang(String(b.lang || '').slice(0, 2), V.lang(slot.db.shop.language, 'hi'));
+  const t0 = Date.now();
+  const ctx = await assistantContext(req);
+  const snapshot = Assistant.buildSnapshot({ shop: ctx.shop, customers: ctx.customers, entries: slot.db.entries, stockItems: ctx.stock && ctx.stock.enabled ? ctx.stock.items : null, supplier: ctx.supplier });
+  const convo = app.assistantMemory.get(slot.key);
+  const deps = (ms) => ({ fetch: app.assistantFetch, key: app.keys.sarvam, base: app.sarvamBase, ms, spendCall: () => spend(req, 'assistant') });
+  let first;
+  try { first = await Assistant.askProvider(text, snapshot, convo, deps(app.assistantMs || ASSIST_FIRST_MS)); }
+  catch (e) { logFail('assistant', e); return fallbackRules(res, e.code === 'timeout' ? 'timeout' : 'ai_error'); }
+  let plan = first.plan, calls = first.calls;
+  if (first.usage) app.budget.spend(Math.max(0, AI.costInr({ usage: first.usage }, app.rates) - estimateCost('assistant')), req.clientIp);
+  // second call (max one): the model asked for a read tool, or it had to answer from a trimmed snapshot
+  const wantsTool = plan.tool && typeof plan.tool === 'object';
+  const answers = (plan.actions || []).some((a) => a && a.type === 'answer');
+  const left = ASSIST_DEADLINE_MS - (Date.now() - t0);
+  if ((wantsTool || (answers && snapshot.trimmed)) && !app.budget.over(req.clientIp) && left >= ASSIST_SECOND_MIN_MS) {
+    const named = ctx.customers.filter((c) => [c.display_name, c.english_name].concat(c.aliases || []).some((n) => n && Parser.canonical(text).includes(Parser.canonical(n)))).map((c) => c.id);
+    const args = wantsTool && plan.tool.args && typeof plan.tool.args === 'object' ? plan.tool.args : {};
+    const toolResults = {};
+    if (!wantsTool || plan.tool.name === 'query_entries') {
+      toolResults.query_entries = Assistant.queryEntries(slot.db, { customerIds: typeof args.customer_id === 'string' ? [args.customer_id] : named, from: /^\d{4}-\d{2}-\d{2}$/.test(args.from) ? args.from : dayKey(new Date(Date.now() - 365 * 86400000).toISOString()), to: /^\d{4}-\d{2}-\d{2}$/.test(args.to) ? args.to : null });
+    }
+    if (ctx.stock && ctx.stock.enabled && (!wantsTool || plan.tool.name === 'query_stock')) toolResults.query_stock = ctx.stock.items.map((i) => ({ id: i.id, name: i.name, on_hand: i.on_hand_display, low: !!i.low, last_in: i.last_in_at ? dayKey(i.last_in_at) : null, last_out: i.last_sale_at ? dayKey(i.last_sale_at) : null }));
+    try {
+      const second = await Assistant.askProvider(text, Object.assign({}, snapshot, { tool_results: toolResults }), convo, deps(left - 200));
+      plan = second.plan; calls += second.calls;
+      if (second.usage) app.budget.spend(Math.max(0, AI.costInr({ usage: second.usage }, app.rates) - estimateCost('assistant')), req.clientIp);
+    } catch (e) { logFail('assistant', e); /* keep the first plan */ }
+  }
+  // past the phone's deadline: it is already using its rules, so save nothing here
+  if (Date.now() - t0 > ASSIST_DEADLINE_MS) return fallbackRules(res, 'timeout');
+  return finishPlan(req, res, { plan, text, lang, ctx, t0, calls, conversationId });
+}
+// the phone's view of one action: id, type, status 'auto' (done now) | 'confirm' (waits for ✓), the
+// checked fields, a WhatsApp message where there is one, and what happened
+function phoneAction(a, r) {
+  const o = Object.assign({}, a, { id: 'a' + a.i });
+  if (r) {
+    o.done = r.status === 'done';
+    o.result = r;
+    if (r.status === 'failed') Object.assign(o, { error: r.error, message_hi: r.message_hi, message_en: r.message_en });
+    if (r.status === 'ask') o.needs = r.needs;
+    if (r.statement) o.whatsapp = { phone: r.statement.has_phone ? (S().db.customers.find((c) => c.id === r.customer_id) || {}).phone || null : null, text: r.statement.text, url: r.statement.whatsapp_url, upi_url: r.statement.upi_url };
+    if (r.order) o.whatsapp = { phone: (r.order.whatsapp_url || '').match(/wa\.me\/91(\d{10})/) ? r.order.whatsapp_url.match(/wa\.me\/91(\d{10})/)[1] : null, text: r.order.text, url: r.order.whatsapp_url };
+    if (r.reminders) o.whatsapp_list = r.reminders.map((x) => ({ customer_id: x.customer_id, name: x.name, balance: x.balance, phone: x.has_phone ? (S().db.customers.find((c) => c.id === x.customer_id) || {}).phone || null : null, text: x.text, url: x.whatsapp_url, upi_url: x.upi_url }));
+  }
+  return o;
+}
+
+async function finishPlan(req, res, { plan, text, lang, ctx, t0, calls, conversationId }) {
+  const app = A(), slot = S();
+  const checked = Assistant.validatePlan(plan, { utterance: text, lang, customers: ctx.customers, entries: slot.db.entries, stock: ctx.stock });
+  // too close to the phone's timeout: it may fall back to its rules any moment, so offer the writes
+  // for a tap instead of saving them (answers and reminder texts still come)
+  if (Date.now() - t0 > PHONE_TIMEOUT_MS - WRITE_MARGIN_MS) {
+    for (const a of checked.actions) if (a.status === 'auto' && ASSIST_WRITES.has(a.type)) { a.status = 'confirm'; a.reasons = (a.reasons || []).concat('late'); }
+  }
+  const auto = checked.actions.filter((a) => a.status === 'auto');
+  const waiting = checked.actions.filter((a) => a.status === 'confirm');
+  const token = waiting.length ? app.assistantPending.put({ khata: slot.key, actions: waiting, text, lang }) : null;
+  const run = 'run_' + crypto.randomBytes(6).toString('hex');
+  const results = await Assistant.execute(auto, {
+    api: apiAs(req), cid: (sfx) => 'as_' + run + '_' + sfx, utterance: text, db: slot.db, customers: ctx.customers, stock: ctx.stock,
+    shop: slot.db.shop, supplier: ctx.supplier, lang, plan
+  });
+  const byI = new Map(results.map((r) => [r.i, r]));
+  const actions = checked.actions.filter((a) => a.status !== 'rejected').map((a) => phoneAction(a, a.status === 'auto' ? byI.get(a.i) || { i: a.i, status: 'failed', error: 'server_error' } : null));
+  const rejected = checked.actions.filter((a) => a.status === 'rejected').map((a) => ({ id: 'a' + a.i, type: a.type, reasons: a.reasons || [] }));
+  // a supplier order without items (or without a number) keeps the turn open
+  let ask = checked.ask;
+  const pend = results.find((r) => r.status === 'ask');
+  if (!ask && pend) ask = pend.needs === 'supplier_phone' ? (lang === 'en' ? 'What is the supplier\'s phone number?' : 'सप्लायर का फ़ोन नंबर बताइए।') : (lang === 'en' ? 'What should I order?' : 'क्या-क्या मँगवाना है?');
+  app.assistantMemory.add(slot.key, text, [checked.say, ask].filter(Boolean).join(' '));
+  return send(res, 200, { fallback: null, plan_id: token || 'pl_' + run.slice(4), conversation_id: conversationId, say: checked.say, ask, actions, rejected, token, state: stateView(), timings: { total_ms: Date.now() - t0, llm_calls: calls } });
+}
+
+async function assistantConfirm(req, res) {
+  const app = A(), slot = S();
+  const b = await readJson(req);
+  const token = typeof b.plan_id === 'string' ? b.plan_id : typeof b.token === 'string' ? b.token : '';
+  const rec = token ? app.assistantPending.take(token, slot.key) : null;
+  if (!rec) return fail(res, 404, 'not_found');
+  // action_ids ['a0', 'a2'] (phone) or accept [0, 2]; edits keyed by either
+  const ids = (Array.isArray(b.action_ids) ? b.action_ids : []).map((x) => (typeof x === 'string' && /^a\d{1,3}$/.test(x) ? Number(x.slice(1)) : NaN));
+  const accept = new Set(ids.concat(Array.isArray(b.accept) ? b.accept : []).filter((n) => Number.isInteger(n)));
+  const rawEdits = b.edits && typeof b.edits === 'object' && !Array.isArray(b.edits) ? b.edits : {};
+  const edits = {};
+  for (const [k, v] of Object.entries(rawEdits)) { const n = /^a?\d{1,3}$/.test(k) ? Number(k.replace(/^a/, '')) : NaN; if (Number.isInteger(n)) edits[n] = v; }
+  const chosen = rec.actions.filter((a) => accept.has(a.i)).map((a) => Assistant.applyEdits(a, edits[a.i]));
+  const ctx = await assistantContext(req);
+  // a customer chosen by tap must exist in this khata
+  for (const a of chosen) if (a.customer && a.customer.id && !ctx.customers.some((c) => c.id === a.customer.id)) return fail(res, 400, 'bad_request', { field: 'customer' });
+  const results = await Assistant.execute(chosen, {
+    api: apiAs(req), cid: (sfx) => 'as_' + token.slice(3) + '_' + sfx, utterance: rec.text, db: slot.db, customers: ctx.customers, stock: ctx.stock,
+    shop: slot.db.shop, supplier: ctx.supplier, lang: rec.lang
+  });
+  const byI = new Map(results.map((r) => [r.i, r]));
+  const actions = rec.actions.map((a) => (accept.has(a.i) ? phoneAction(Object.assign({}, a, { status: 'confirm' }), byI.get(a.i) || { i: a.i, status: 'failed', error: 'server_error' }) : Object.assign(phoneAction(a, null), { skipped: true })));
+  return send(res, 200, { plan_id: token, actions, state: stateView() });
 }
 
 // POST /api/understand (ADR 002 §5): audio/wav (≤1 MB, ≤30 s) or JSON { text, context }.
@@ -928,7 +1084,7 @@ function createApp({
   storage, maxSlots = MAX_IN_MEMORY, allowDefault = process.env.NODE_ENV === 'test', limits = {},
   keys = KEYS, sarvamBase = SARVAM_BASE, audioDir = AUDIO_DIR, production = process.env.NODE_ENV === 'production',
   auth, stockStore, stockEnv, aiMode = AI.aiModeFromEnv(process.env), debugIp = process.env.DEBUG_IP === '1',
-  supabaseUrl = process.env.SUPABASE_URL || '', backupSecret, stockFetch
+  supabaseUrl = process.env.SUPABASE_URL || '', backupSecret, stockFetch, assistantFetch, assistantMs
 } = {}) {
   const injected = !!storage;
   storage = storage || createStorage(configFromEnv());
@@ -948,6 +1104,8 @@ function createApp({
     audio: Audio.createAudioStore(audioDir),
     auth, aiMode, debugIp, rates: AI.ratesFromEnv(process.env),
     stock: Stock.createStockRoutes({ store: stockStore, env: sEnv, fetch: stockFetch }),
+    assistantMemory: Assistant.createMemory(), assistantPending: Assistant.createPending(),
+    assistantFetch, assistantMs, assistantProvider: String(process.env.ASSISTANT_PROVIDER || 'sarvam').toLowerCase(),
     backupSecret,
     stockOn: String(sEnv.STOCK_FEATURE || '').toLowerCase() !== 'off'
   };
@@ -1123,6 +1281,32 @@ function createApp({
       console.error('[server]', err && err.name, (err && err.code) || '', String((err && err.stack) || '').split('\n')[1] || '');
       return fail(res, 500, 'server_error');
     }
+  });
+  // An in-process request through the full handler (identity, khata choice, limits, validation): the
+  // assistant carries out actions exactly as the phone's own taps would. Same caller, same khata.
+  app.inject = (from, method, path, body) => new Promise((resolve) => {
+    const buf = body === undefined ? null : Buffer.from(JSON.stringify(body));
+    const req = Readable.from(buf ? [buf] : []);
+    const h = { 'content-type': 'application/json' };
+    for (const k of ['x-khata', 'authorization', 'x-forwarded-for']) if (from.headers[k]) h[k] = from.headers[k];
+    if (buf) h['content-length'] = String(buf.length);
+    Object.assign(req, { method, url: path, headers: h, socket: { remoteAddress: from.socket && from.socket.remoteAddress } });
+    const chunks = [];
+    const res = {
+      statusCode: 200, headersSent: false, _h: {}, _on: {},
+      setHeader(k, v) { this._h[k.toLowerCase()] = v; }, getHeader(k) { return this._h[k.toLowerCase()]; },
+      writeHead(st, hd) { this.statusCode = st; Object.assign(this._h, hd || {}); this.headersSent = true; return this; },
+      write(c) { chunks.push(Buffer.from(c)); return true; },
+      end(c) {
+        if (c) chunks.push(Buffer.from(c));
+        let json = null; try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { json = null; }
+        (this._on.finish || []).forEach((f) => f());
+        resolve({ status: this.statusCode, json });
+      },
+      on(ev, f) { (this._on[ev] = this._on[ev] || []).push(f); return this; }, once(ev, f) { return this.on(ev, f); },
+      emit() { return true; }, removeListener() { return this; }
+    };
+    server.emit('request', req, res);
   });
   app.evict = (id) => { evicted.set(id, (evicted.get(id) || 0) + 1); slots.delete(id); };
   app.server = server;
