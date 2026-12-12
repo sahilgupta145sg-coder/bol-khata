@@ -1,5 +1,5 @@
 // Offline shell: the app opens even with no internet; entries queue until online.
-const CACHE = 'bolkhata-v17';
+const CACHE = 'bolkhata-v18';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/parser.js', '/answers.js', '/stockparse.js', '/auth.js', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

@@ -524,12 +524,26 @@
     return want.find((x) => /google/i.test(x.name)) || want[0] || voices.find((x) => x.lang && x.lang.startsWith(lang.slice(0, 2)));
   }
   // blob: URLs hold the audio in memory until revoked; cheap phones run out quickly
+  // Phones only let a page play sound from an <audio> element that was "unlocked" by a tap. The AI's voice
+  // arrives after a network wait (no longer inside the tap), so we unlock ONE shared element on the first
+  // touch and reuse it for every reply.
+  const sharedAudio = new Audio();
+  let audioUnlocked = false;
+  const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+  function unlockAudio() {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    try { sharedAudio.src = SILENT_WAV; const p = sharedAudio.play(); if (p && p.catch) p.catch(() => { audioUnlocked = false; }); } catch (e) { audioUnlocked = false; }
+    try { if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) { /* ignore */ }
+  }
+  ['pointerdown', 'touchstart', 'keydown'].forEach((ev) => document.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
   function playBlob(blob) {
     const url = URL.createObjectURL(blob);
-    const a = new Audio(url);
+    const a = sharedAudio;
+    a.onended = null; a.onerror = null;
+    a.src = url;
     let freed = false;
     a.free = () => { if (!freed) { freed = true; URL.revokeObjectURL(url); } };
-    a.addEventListener('ended', a.free); a.addEventListener('error', a.free);
     return a;
   }
   function stopSpeaking() {
@@ -555,10 +569,11 @@
           if (silent) { await quietPause(); return; }
           const a = currentAudio = playBlob(blob);
           speakingUntil = Date.now() + 15000;
-          await new Promise((resolve) => { a.onended = resolve; a.onerror = resolve; a.play().catch(() => { a.free(); resolve(); }); });
+          // played = true only if the phone actually allowed the sound; otherwise fall back to the phone's own voice
+          const played = await new Promise((resolve) => { a.onended = () => resolve(true); a.onerror = () => resolve(false); const p = a.play(); if (p && p.catch) p.catch(() => resolve(false)); });
           a.free();
           speakingUntil = Date.now();
-          return;
+          if (played) return;
         }
       } catch (e) { /* fall through to browser voice */ }
     }
