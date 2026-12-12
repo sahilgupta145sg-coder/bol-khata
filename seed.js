@@ -1,6 +1,18 @@
 // Demo data: a small Indore kirana with 8 regular customers and two weeks of udhaar.
 'use strict';
 
+// Demo phone numbers must never reach a real stranger on WhatsApp (security audit L7).
+// - DEMO_PHONE (Render env, kept out of git): every demo customer with a phone uses the founder's own number.
+// - Tests keep the fixed sample numbers they assert on.
+// - Otherwise: numbers starting with 5, which no Indian mobile uses, so WhatsApp finds nobody.
+function demoPhone(sample, i) {
+  if (!sample) return null;
+  const own = String(process.env.DEMO_PHONE || '').replace(/\D/g, '').slice(-10);
+  if (own.length === 10) return own;
+  if (process.env.NODE_ENV === 'test') return sample;
+  return '555000' + String(1001 + i).slice(-4);
+}
+
 function seedDemo(now) {
   now = now || Date.now();
   const customers = [
@@ -12,7 +24,8 @@ function seedDemo(now) {
     { id: 'c_verma', display_name: 'Verma ji', english_name: 'Anil Verma', aliases: [], phone: '9009988776', language: 'hi' },
     { id: 'c_lakshmi', display_name: 'Lakshmi Iyer', english_name: 'Lakshmi Iyer', aliases: ['Lakshmi amma'], phone: '9840011122', language: 'ta' },
     { id: 'c_joshi', display_name: 'Joshi Kaka', english_name: 'Prakash Joshi', aliases: ['Kaka'], phone: null, language: 'mr' }
-  ].map((c) => Object.assign({ phone_source: c.phone ? 'contact' : null, receipts_on: false, created_at: new Date(now - 20 * 86400000).toISOString() }, c));
+  ].map((c, i) => Object.assign({ receipts_on: false, created_at: new Date(now - 20 * 86400000).toISOString() }, c, { phone: demoPhone(c.phone, i) }))
+    .map((c) => Object.assign({ phone_source: c.phone ? 'contact' : null }, c));
 
   // [daysAgo, hour, customer, intent, amount, items, spoken]
   const rows = [
