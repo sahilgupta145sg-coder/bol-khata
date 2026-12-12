@@ -565,7 +565,12 @@
     const raws = tokens.map((t) => t.c);
     if (has(KW.undo) && (has(KW.undo) && (raws.includes('hatao') || raws.includes('mitao') || raws.includes('delete') || tokens.some((t) => /^(hata|mita)/.test(t.c))))) return 'undo';
     if (has(KW.phone) && phoneDigits.length >= 6) return 'add_phone';
-    if (has(KW.reminder)) return 'reminder';
+    // "Ramu ne 500 diye, yaad rakhna": money given or put on credit is the entry; "yaad" is just a note
+    // ("reminder bhejo" sends a message, it is not money sent; "ke saath" = with, not 60)
+    const sendWord = (t) => /^(bhej|send|sent)/.test(t.c);
+    const realNum = numberGroups(tokens).some((g) => !(tokens[g.start].c === 'sath' && g.start > 0 && tokens[g.start - 1].c === 'ke'));
+    const moneyMoved = hasAmount && realNum && tokens.some((t) => (KW.payment.has(t.raw) && !sendWord(t)) || ['udhar', 'udhari', 'credit', 'khata', 'khate', 'likho', 'likh'].includes(canonical(t.raw)));
+    if (has(KW.reminder) && !moneyMoved) return 'reminder';
     if (!hasAmount && tokens.some((t) => MSG_WORDS.has(t.raw))) return 'reminder';      // "Verma ji ko message / WhatsApp bhejo"
     if (has(KW.summary) && !hasAmount && !has(KW.payment) && !has(KW.credit)) return 'summary';
     // "What does Abdul owe?", "kya Verma ji ka kuch baaki hai": a question about one customer's dues
@@ -998,9 +1003,58 @@
     });
   }
 
+  // "sabko reminder bhejo", "remind everyone", "500 se zyada wale sabko reminder": one reminder per
+  // customer who owes (optionally only above min_due). A command, never an entry.
+  const EVERYONE = makeSet(['sab', 'sabko', 'sabhi', 'sabhiko', 'sabhee', 'sablog', 'sabhon', 'saare', 'sare', 'saarey', 'everyone', 'everybody', 'all']);
+  const WHOEVER = makeSet(['jinka', 'jinke', 'jinki', 'jinko', 'jinhe', 'jinhone', 'whoever', 'who']);
+  const REMIND_TARGET_NEXT = makeSet(['ko', 'kou', 'ke', 'logon', 'logo', 'log']);
+  const MORE = makeSet(['zyada', 'jyada', 'jada', 'ziada', 'upar', 'uper', 'adhik', 'more', 'above', 'over', 'greater']);
+  // the number in "500 se zyada", "more than 300", "kam se kam 500": a threshold, not money given
+  function thresholdOf(tokens, g) {
+    const c = (k) => (tokens[k] ? tokens[k].c : '');
+    const atLeast = (c(g.start - 3) === 'kam' && c(g.start - 2) === 'se' && c(g.start - 1) === 'kam') || (c(g.start - 2) === 'at' && c(g.start - 1) === 'least') ||
+      (c(g.end + 1) === 'ya' && MORE.has(tokens[g.end + 3] ? tokens[g.end + 3].raw : '')) || (c(g.end + 1) === 'or' && c(g.end + 2) === 'more');
+    if (atLeast) return { strict: false };
+    if (c(g.end + 1) === 'se' && tokens[g.end + 2] && MORE.has(tokens[g.end + 2].raw)) return { strict: true };
+    if ((c(g.start - 1) === 'than' && tokens[g.start - 2] && MORE.has(tokens[g.start - 2].raw)) || ['above', 'over'].includes(c(g.start - 1))) return { strict: true };
+    return null;
+  }
+  function remindAllOf(tokens, customers) {
+    const isRemind = (t) => t && (KW.reminder.has(t.raw) || MSG_WORDS.has(t.raw));
+    if (!tokens.some(isRemind)) return null;
+    // the everyone-word must be who the reminder goes to: "sabko reminder", "sab ko yaad", "remind everyone", "reminders to all"
+    const targetAt = (k) => {
+      const t = tokens[k], next = tokens[k + 1], prev = tokens[k - 1];
+      if (!EVERYONE.has(t.raw) && !(['unko', 'unhe', 'unhen', 'unhein'].includes(t.c) && tokens.slice(0, k).some((x) => WHOEVER.has(x.raw)))) return false;
+      if (isRemind(next) || (next && REMIND_TARGET_NEXT.has(next.raw) && (isRemind(tokens[k + 2]) || isRemind(tokens[k + 3])))) return true;
+      if (isRemind(prev) || (prev && ['to', 'for'].includes(prev.c) && tokens.slice(0, k).some(isRemind))) return true;
+      return /ko$/.test(t.c) && tokens.slice(k + 1, k + 4).some(isRemind);
+    };
+    if (!tokens.some((t, k) => targetAt(k))) return null;
+    // money said next to an udhaar / diye word is an entry ("Ramu 200 udhaar, sabko message"), unless it is the threshold
+    const groups = numberGroups(tokens);
+    const near = (g) => tokens.slice(Math.max(0, g.start - 2), g.end + 3).some((t) => KW.credit.has(t.raw) && !SQ.due.has(t.raw) || KW.payment.has(t.raw) || PURCHASE_VERB.has(t.raw));
+    let min = null, strict = false;
+    for (const g of groups) {
+      const th = thresholdOf(tokens, g);
+      if (th) { if (min == null || g.value > min) { min = g.value; strict = th.strict; } continue; }
+      if (near(g)) return null;
+      if (min == null) min = g.value;   // "500 wale sabko reminder"
+    }
+    // a person named as well ("Pinky ko reminder, sab hisaab ke saath") is a single reminder
+    const words = tokens.filter((t) => !isKeyword(t.raw) && !EVERYONE.has(t.raw) && !HONORIFICS.has(t.raw) && !numberValueOf(t) && canonical(t.raw).length >= 3).map((t) => t.raw);
+    if (words.some((w) => matchCustomer([w], customers || []).best)) return null;
+    return { min_due: min, strict };
+  }
+
   function parse(text, opts) {
     opts = opts || {};
     const tokens = tokenize(text);
+    const ra = remindAllOf(tokens, opts.customers);
+    if (ra) {
+      return { text: String(text || ''), intent: 'remind_all', min_due: ra.min_due, strict: ra.strict, customer: null, candidates: [], newName: null,
+        amount: null, items: [], phone: null, phoneCheck: null, confidence: 0.9, isConfirm: false, isDeny: false, flags: {} };
+    }
     // "Pinky ne nahi, Abdul bhai ne 500 diye": the first name was taken back; use the next one (card)
     const negAt = tokens.findIndex((t) => NEGATION.has(t.raw));
     if (negAt > 0 && negAt <= 4 && tokens[negAt + 1] && !tokens.slice(0, negAt).some((t) => numberValueOf(t) || isTxKeyword(t)) &&
@@ -1314,6 +1368,7 @@
     const rules = opts.rules || parse(text, { customers });
     const rf = (rules && rules.flags) || {};
     out.caution = !!rf.caution;
+    if (rules && rules.intent === 'remind_all') { reasons.push('command:remind_all'); return out; }
     if (out.intent !== 'entries') { out.ok = true; out.sure = !out.unclear; return out; }   // commands/questions: the caller decides
 
     const ents = (Array.isArray(ai.entries) ? ai.entries : []).filter((e) => e && typeof e === 'object');
@@ -1491,7 +1546,7 @@
       return keep('not_entry', { autoSave: false, offerEntry: vs.some((v) => v.offerEntry) });
     }
     // shop questions and general questions the rules recognised are answered on the phone, never an entry
-    if (['shop_query', 'question'].includes(rules.intent)) return keep(null, { autoSave: false });
+    if (['shop_query', 'question', 'remind_all'].includes(rules.intent)) return keep(null, { autoSave: false });
     const money = vs.filter((v) => v.ok && v.intent === 'entries' && v.tx.length);
     if (!money.length) {
       // a valid AI read says "not an entry" while the rules would save on their own: show the card instead

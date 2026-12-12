@@ -72,6 +72,8 @@
       ne_alreadyWritten: 'यह पहले से लिखा है, दोबारा नहीं लिखा।', ne_other: 'इसमें कोई लेन-देन नहीं लगा।',
       remind_lang_fallback: '{lang} में मैसेज अभी नहीं है — {used} में बना दिया।',
       keypad_amount: 'रकम लिखिए', keypad_phone: 'मोबाइल नंबर', done: 'ठीक', keypad_for_credit: '{name} — उधार की रकम', keypad_for_payment: '{name} — जमा की रकम',
+      remind_all_btn: 'सबको याद दिलाओ', remind_all_head: '{n} ग्राहकों का {due} बाकी है — एक-एक करके भेजें', remind_all_send: '📲 भेजें ➜', remind_all_skip: 'छोड़ें',
+      remind_all_stop: 'बस, रोक दो', remind_all_done: 'हो गया — {n} ग्राहकों को याद दिलाया।', remind_all_none: 'किसी का कोई बाकी नहीं।',
       tab_stock: 'स्टॉक', stock_in_tag: 'माल आया', stock_sale_tag: 'माल बिका (कैश)', stock_recount_tag: 'गिनती', stock_new_item: 'नई चीज़',
       stock_qty: 'कितना?', stock_qty_q: 'कितना? मात्रा बोलिए या ✎ दबाइए।', stock_card_say: 'स्टॉक में लिखें? सही है दबाइए।', stock_ledger_note: 'यह सिर्फ़ स्टॉक है — किसी के खाते में नहीं जुड़ेगा।',
       stock_saved: 'स्टॉक में लिख लिया।', stock_low_say: '{name} कम है: {qty}।', stock_have: '{name}: {qty} बचा है।', stock_not_listed: '{name} स्टॉक की लिस्ट में नहीं है।',
@@ -164,6 +166,8 @@
       ne_alreadyWritten: 'That is already written, so it was not added again.', ne_other: 'No money changed hands here.',
       remind_lang_fallback: 'No {lang} message yet — made it in {used}.',
       keypad_amount: 'Enter amount', keypad_phone: 'Mobile number', done: 'Done', keypad_for_credit: '{name} — credit amount', keypad_for_payment: '{name} — amount paid',
+      remind_all_btn: 'Remind everyone', remind_all_head: '{n} customers owe {due} — send one by one', remind_all_send: '📲 Send ➜', remind_all_skip: 'Skip',
+      remind_all_stop: 'Stop here', remind_all_done: 'Done — reminded {n} customers.', remind_all_none: 'Nobody owes anything.',
       tab_stock: 'Stock', stock_in_tag: 'Stock in', stock_sale_tag: 'Sold (cash)', stock_recount_tag: 'Count', stock_new_item: 'New item',
       stock_qty: 'How much?', stock_qty_q: 'How much? Say the quantity or tap ✎.', stock_card_say: 'Add to stock? Tap Correct.', stock_ledger_note: 'Stock only — not added to anyone\'s khata.',
       stock_saved: 'Stock updated.', stock_low_say: '{name} is low: {qty}.', stock_have: '{name}: {qty} left.', stock_not_listed: '{name} is not in the stock list.',
@@ -353,7 +357,7 @@
   // Stored per khata id, so another khata's numbers can never appear here.
   const STATE_KEY = 'bk_state_' + KHATA;
   function cacheState() {
-    if (!app.state || app.offline) return;
+    if (!app.state || app.offline || app.signingOut) return;     // never write the khata back after sign-out
     try { localStorage.setItem(STATE_KEY, JSON.stringify(app.state)); } catch (e) { /* storage full: not fatal */ }
   }
   // Writing the whole khata is slow on cheap phones: do it once, shortly after server data arrives
@@ -376,7 +380,7 @@
     render();
   }
 
-  function saveQueue() { try { localStorage.setItem('bk_queue', JSON.stringify(app.queue)); } catch (e) { /* storage full */ } }
+  function saveQueue() { if (app.signingOut) return; try { localStorage.setItem('bk_queue', JSON.stringify(app.queue)); } catch (e) { /* storage full */ } }
   let flushing = false;
   async function flushQueue() {
     if (flushing || !navigator.onLine || (!app.queue.length && !app.offline)) return;
@@ -722,6 +726,8 @@
     stopCountdown();
     setLive(text);
     const ctx = app.ctx;
+    // anything said ends a "remind everyone" run, except answers to its own add-number step
+    if (app.remindAll && !(ctx && (ctx.type === 'phone' || ctx.type === 'link'))) app.remindAll = null;
     if (!text || !text.trim()) return opts.auto ? null : sayAndShowError(t('not_clear'));
 
     // "English mein baat karo" / "madad" work even while a card is open
@@ -782,6 +788,7 @@
       // "kitna baaki" with nobody named is really a shop question when the AI says so (decideAi only
       // treats unknown / no-amount entries as "no entry"; reported to voice-nlu)
       if (r.intent === 'balance_query' && !r.customer && !(r.flags && r.flags.ambiguous) && a1 && a1.intent === 'question') d = { result: Object.assign({}, r, { intent: 'question' }), autoSave: false };
+      setLive(text);                               // drop the "· समझ रहा हूँ…" part once the AI has answered (or not)
       if (reads.length) {
         r = d.result;
         if (!d.autoSave && r.confidence != null) r.confidence = Math.min(r.confidence, 0.8);
@@ -852,6 +859,9 @@
         if (!c) return r.flags.ambiguous ? showChooseCard(Object.assign(r, { intent: 'balance_query' })) : sayAndShowError(t('ask_customer'));
         return showBalance(c);
       }
+      case 'remind_all':
+        app.failures = 0;
+        return startRemindAll(r.min_due != null ? r.min_due : r.minDue, r.reminderLanguage, !!r.strict);
       case 'reminder': {
         const c = r.customer && customerById(r.customer.id);
         if (!c) return r.flags.ambiguous ? showChooseCard(Object.assign(r, { intent: 'reminder' })) : sayAndShowError(t('ask_customer'));
@@ -1105,6 +1115,7 @@
       }
     } catch (e) { toast(errMsg(e)); }
     render();
+    setLive('');
     const touched = Array.from(new Set(r.transactions.map((tx) => tx.customer ? tx.customer.id : (made[tx.newName] || {}).id))).map(customerById).filter(Boolean);
     const firstNew = Object.values(made)[0];
     renderStage(`<div class="card saved"><div class="saved-row"><div class="tick">✓</div><div><div class="msg">${esc(t('saved'))}</div>
@@ -1158,7 +1169,7 @@
   // Money was said but nothing was given or taken ("500 nahi diye", "kal denge", "tel 160 ka hai"):
   // say so plainly and save nothing (invariants 2 and 4). The amount shown is the one the parser heard.
   async function showNotEntry(r) {
-    app.ctx = null; app.failures = 0;
+    app.ctx = null; app.failures = 0; setLive('');
     const why = t('ne_' + r.flags.notEntry) !== 'ne_' + r.flags.notEntry ? t('ne_' + r.flags.notEntry) : t('ne_other');
     const said = String(r.text || '').trim();
     const msg = t('not_entry', { text: said });
@@ -1217,7 +1228,7 @@
   }
   async function cancelCtx() {
     stopCountdown(); cancelAutoListen();
-    app.ctx = null;
+    app.ctx = null; app.remindAll = null; setLive('');
     renderStage(hintHtml());
     await speak(t('cancelled'));
   }
@@ -1252,6 +1263,7 @@
       const res = await post('/api/entries', payload);
       setState(res.state);
       render();
+      setLive('');
       if (res.entry && res.entry.intent === 'credit') recordSale(res.entry, r.text);
       const c = res.customer;
       const msg = t('saved_bal', { name: c.display_name, balance: spokenAmount(Math.max(0, c.balance)) });
@@ -1270,6 +1282,7 @@
       app.queue.push(payload); saveQueue();
       if (!e.status) app.offline = true;
       // 401 / 429: the server said why in its own words; otherwise network or server down
+      setLive('');
       const note = (e.status === 401 || e.status === 429) && srvMsg(e.body) ? srvMsg(e.body) + ' ' + t('kept_on_phone') : e.status ? t('server_saved') : t('offline_saved');
       const c = customerById(payload.customer_id);
       render();                                    // the entry shows in today's totals and history as pending
@@ -1416,6 +1429,7 @@
       app.ctx = null;
       render();
       const msg = t('phone_saved', { name: c.display_name });
+      if (app.remindAll) { toast('✅ ' + msg); return renderRemindAll(); }
       renderStage(`<div class="card payment"><div class="msg">✅ ${esc(msg)}</div><div class="big-digits">${phone.slice(0, 5)}<span class="sep">·</span>${phone.slice(5)}</div>
         <div class="actions"><button class="btn primary" data-act="welcome" data-id="${c.id}">💬 ${t('welcome_wa')}</button></div></div>`);
       await speak(msg);
@@ -1434,6 +1448,7 @@
   }
   async function mergeDuplicate() {
     const ctx = app.ctx;
+    app.remindAll = null;
     const res = await post('/api/customers/' + ctx.other.id + '/merge', { from_id: ctx.customer.id });
     setState(res.state); app.ctx = null; render();
     await showInfo(t('merged'));
@@ -1475,6 +1490,12 @@
   // for Hindi/Hinglish and English only, otherwise the customer's usual language is used and we say so.
   async function sendReminder(c, lang) {
     if (!c.phone) { await speak(t('no_phone', { name: c.display_name })); return askLinkPhone(c); }
+    if (c.balance <= 0) return showInfo(t('balance_clear', { name: c.display_name }));
+    const { text, fallbackNote } = reminderText(c, lang);
+    await showWhatsApp(c, text, (fallbackNote ? fallbackNote + ' ' : '') + t('remind_open'), fallbackNote);
+  }
+  // The WhatsApp reminder for one customer (same words for one reminder or "remind everyone")
+  function reminderText(c, lang) {
     const shop = app.state.shop;
     const usual = !!(c.language && !['hi', 'mr'].includes(c.language));
     const known = { hi: false, mr: false, en: true };
@@ -1485,13 +1506,52 @@
     const recent = app.state.entries.filter((e) => e.customer_id === c.id).slice(0, 4);
     const lines = recent.map((e) => `• ${fmt(e.created_at)}: ${e.intent === 'payment' ? (en ? 'paid' : 'jama') : (en ? 'credit' : 'udhaar')} ${rupees(e.amount)}${itemsText(e.items) ? ' (' + itemsText(e.items) + ')' : ''}`).join('\n');
     const upiId = shop.upi_id;
-    if (c.balance <= 0) return showInfo(t('balance_clear', { name: c.display_name }));
     // F27: a upi://pay link with the due amount filled in; on the customer's phone a tap opens their UPI app
     const pay = upiId ? upiLink(c.balance) : '';
     const text = en
       ? `Hello ${c.display_name} 🙏\nThis is a gentle reminder from ${shop.name}.\nYour balance: *${rupees(c.balance)}*\n${lines}${upiId ? '\nPay by UPI to: ' + upiId + '\nTap to pay: ' + pay : ''}\nThank you!`
       : `Namaste ${withJi(c.display_name)} 🙏\n${shop.name} mein aapka *${rupees(c.balance)}* baaki hai.\n${lines}${upiId ? '\nUPI se bhejein: ' + upiId + '\nSeedha pay karein: ' + pay : ''}\nDhanyavaad!`;
-    await showWhatsApp(c, text, (fallbackNote ? fallbackNote + ' ' : '') + t('remind_open'), fallbackNote);
+    return { text, fallbackNote };
+  }
+
+  // "Sabko yaad dilao": one customer at a time, oldest dues first. Each "भेजें ➜" is a real link tap
+  // (a browser only lets a tap open WhatsApp), then the next customer comes up.
+  // strict ("500 se zyada"): more than min_due; otherwise at least min_due; no minimum: anyone who owes
+  async function startRemindAll(minDue, lang, strict) {
+    const min = Number(minDue) > 0 ? Number(minDue) : 0;
+    const list = customers().filter((c) => c.balance > 0 && (min ? (strict ? c.balance > min : c.balance >= min) : true)).sort((a, b) => (b.due_days || 0) - (a.due_days || 0) || b.balance - a.balance).map((c) => c.id);
+    if (!list.length) return showInfo(t('remind_all_none'));
+    app.remindAll = { list, i: 0, sent: 0, lang: lang || null };
+    const total = list.reduce((a, id) => a + Math.max(0, (customerById(id) || {}).balance || 0), 0);
+    const msg = t('remind_all_head', { n: list.length, due: rupees(total) });
+    renderRemindAll(msg);
+    await speak(msg);
+  }
+  function renderRemindAll(head) {
+    const q = app.remindAll;
+    if (!q) return;
+    app.ctx = { type: 'remind_all' };
+    if (q.i >= q.list.length) {
+      const done = t('remind_all_done', { n: q.sent });
+      app.remindAll = null; app.ctx = null;
+      renderStage(`<div class="card saved"><div class="saved-row"><div class="tick">✓</div><div class="msg">${esc(done)}</div></div></div>`);
+      return speak(done);
+    }
+    const c = customerById(q.list[q.i]);
+    if (!c) { q.i++; return renderRemindAll(head); }
+    const total = q.list.reduce((a, id) => a + Math.max(0, (customerById(id) || {}).balance || 0), 0);
+    head = head || t('remind_all_head', { n: q.list.length, due: rupees(total) });
+    const send = c.phone ? `<a class="btn wa-btn" href="${esc(waLink(c.phone, reminderText(c, q.lang).text))}" target="_blank" rel="noopener" data-wa="1" data-act="remind-all-sent">${t('remind_all_send')}</a>`
+      : `<button class="btn primary" data-act="remind-all-phone" data-id="${c.id}">${t('add_phone_btn')}</button>`;
+    renderStage(`<div class="card wa remind-all"><div class="kicker">📲 ${esc(head)}</div>
+      <div class="ra-progress" aria-label="progress">${q.i + 1} / ${q.list.length}</div>
+      <div class="wa-name">${esc(c.display_name)}</div>
+      <div class="amount due">${rupees(c.balance)}</div>
+      ${c.overdue ? `<span class="badge red">${t('days_due', { n: c.due_days })}</span>` : ''}
+      <div class="wa-phone">${c.phone ? '📱 ' + c.phone.slice(0, 5) + ' ' + c.phone.slice(5) : '📵 ' + t('no_number')}</div>
+      <div class="actions one">${send}
+        <button class="btn ghost" data-act="remind-all-skip">${t('remind_all_skip')}</button>
+        <button class="btn link" data-act="remind-all-stop">${t('remind_all_stop')}</button></div></div>`);
   }
   function sendReceipt(c, entryId) {
     const e = app.state.entries.find((x) => x.id === entryId);
@@ -1748,6 +1808,7 @@
     const v = $('#view');
     const all = customers();
     v.innerHTML = `<h2>${t('customers_title')}</h2><div class="list-summary">${esc(t('list_summary', { n: all.length, due: rupees(app.state.total_due) }))}</div>
+      ${all.some((c) => c.balance > 0) ? `<button class="btn primary wide remind-all-btn" data-act="remind-all-start">📲 ${t('remind_all_btn')}</button>` : ''}
       <input class="search" id="search" placeholder="${t('search')}"><div class="list" id="clist"></div>`;
     const draw = (q) => {
       let list = customers();
@@ -1919,7 +1980,7 @@
   // ---------------------------------------------------------------------------
   document.addEventListener('click', async (e) => {
     const tab = e.target.closest('.tab');
-    if (tab) { app.tab = tab.dataset.tab; app.detailId = null; $('#view').innerHTML = ''; return render(); }
+    if (tab) { app.remindAll = null; app.tab = tab.dataset.tab; app.detailId = null; $('#view').innerHTML = ''; return render(); }
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act;
@@ -1929,7 +1990,14 @@
     switch (act) {
       case 'confirm': return confirmCtx();
       case 'cancel': return cancelCtx();
-      case 'later': app.ctx = null; return renderStage(hintHtml());
+      case 'later': app.ctx = null; if (app.remindAll) { app.remindAll.i++; return renderRemindAll(); } return renderStage(hintHtml());
+      case 'remind-all-sent': if (app.remindAll) { app.remindAll.sent++; app.remindAll.i++; setTimeout(() => renderRemindAll(), 300); } return;
+      case 'remind-all-skip': if (app.remindAll) { app.remindAll.i++; renderRemindAll(); } return;
+      case 'remind-all-stop': app.remindAll = null; app.ctx = null; return renderStage(hintHtml());
+      case 'remind-all-phone': return askLinkPhone(c);
+      case 'remind-all-start':
+        if (app.tab !== 'home') { app.tab = 'home'; app.detailId = null; $('#view').innerHTML = ''; render(); }
+        return startRemindAll(null);
       case 'pick': {
         const ctx = app.ctx; if (!ctx || ctx.type !== 'choose') return;
         return pickCustomer(ctx.candidates.find((x) => x.id === b.dataset.id));
@@ -2434,6 +2502,8 @@
   }
   async function signOut() {
     if (app.queue.length && !confirm(t('logout_queue_warn', { n: app.queue.length }))) return;
+    // stop every local write first: a late cache save (on page hide) would put the khata back on the phone
+    app.signingOut = true; clearTimeout(cacheTimer); cacheTimer = null;
     await Auth.signOut(authCfg());
   }
   function accountHtml() {

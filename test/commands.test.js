@@ -110,3 +110,52 @@ test('app path: "Mangalvaar ko kaun kaun aaya tha" is never answered as payments
     assert.strictEqual(d.autoSave, false);
   }
 });
+
+// "sabko reminder bhejo": one command for every customer who owes (frontend sends the reminders)
+test('remind everyone: intent remind_all with an optional minimum due, never an entry', () => {
+  const cust = require('../seed.js').seedDemo().customers;
+  const ALL = [
+    ['sabko reminder bhejo', null], ['sab ko yaad dilao', null], ['सबको रिमाइंडर भेजो', null], ['सबको याद दिलाओ', null],
+    ['सब को याद दिलाओ', null], ['sabhi ko reminder bhej do', null], ['jinka baaki hai unko reminder bhejo', null],
+    ['jinka bhi udhaar baaki hai sabko yaad dilao', null], ['remind everyone', null], ['send reminders to all', null],
+    ['Send reminder to everybody', null], ['sabko rimaindar bhejo', null], ['सभी को रिमाइंडर भेज दो', null],
+    ['500 se zyada wale sabko reminder', 500], ['jinka 1000 se upar baaki hai sabko yaad dilao', 1000],
+    ['remind everyone who owes more than 300', 300], ['पाँच सौ से ज़्यादा वाले सबको रिमाइंडर', 500]
+  ];
+  for (const [t, min] of ALL) {
+    const r = P.parse(t, { customers: cust });
+    assert.strictEqual(r.intent, 'remind_all', t + ' -> ' + r.intent);
+    assert.strictEqual(r.min_due, min, t);
+    assert.strictEqual(r.amount, null, t);
+    assert.ok(!r.customer && !r.newName, t);
+    assert.strictEqual(P.parseCommand(t), null, t);   // reaches P.parse, like single reminders
+  }
+  for (const t of ['Verma ji ko reminder bhejo', 'वर्मा जी को याद दिलाओ', 'remind Pinky', 'Pinky ko reminder bhejo, sab hisaab ke saath'])
+    assert.strictEqual(P.parse(t, { customers: cust }).intent, 'reminder', t);
+  // not a reminder at all
+  assert.notStrictEqual(P.parse('sabko 50 udhaar', { customers: cust }).intent, 'remind_all');
+  // real entries that only mention "sab" / "yaad" / "message" stay entries (review 12 Dec)
+  for (const [t, intent, amount] of [['Ramu ne sab 500 diye, yaad rakhna', 'payment', 500], ['sab saman 300 udhaar, yaad dilana baad mein', 'credit', 300],
+    ['Naya grahak Ramu 200 udhaar sabko message', 'credit', 200], ['Pinky ne 500 diye sabko yaad dilao', 'payment', 500]]) {
+    const r = P.parse(t, { customers: cust });
+    assert.notStrictEqual(r.intent, 'remind_all', t);
+    assert.strictEqual(r.intent, intent, t + ' -> ' + r.intent);
+    assert.strictEqual(r.amount, amount, t);
+  }
+  // "500 se zyada" is strictly more than; "kam se kam 500" / "500 ya usse zyada" is at least
+  const th = (t) => { const r = P.parse(t, { customers: cust }); return [r.intent, r.min_due, r.strict]; };
+  assert.deepStrictEqual(th('500 se zyada wale sabko reminder'), ['remind_all', 500, true]);
+  assert.deepStrictEqual(th('remind everyone who owes more than 300'), ['remind_all', 300, true]);
+  assert.deepStrictEqual(th('jinka kam se kam 500 baaki hai sabko reminder bhejo'), ['remind_all', 500, false]);
+  assert.deepStrictEqual(th('sabko reminder bhejo'), ['remind_all', null, false]);
+  // commands win over any AI read
+  const text = '500 se zyada wale sabko reminder', rules = P.parse(text, { customers: cust });
+  for (const ai of [{ intent: 'entries', entries: [{ customer_ref: 'c_verma', customer_candidates: [], name_as_spoken: null, type: 'credit', amount: 500, amount_spoken: '500', items: [] }] },
+    { intent: 'reminder', customer_name: 'Verma ji', entries: [] }, { intent: 'question', entries: [] }]) {
+    const d = P.decideAi(rules, [ai], text, cust, { mode: 'ai_first' });
+    assert.strictEqual(d.result.intent, 'remind_all', JSON.stringify(ai));
+    assert.strictEqual(d.result.min_due, 500);
+    assert.strictEqual(d.autoSave, false);
+    assert.strictEqual(P.validateAiRead(ai, text, cust).tx.length, 0);
+  }
+});
