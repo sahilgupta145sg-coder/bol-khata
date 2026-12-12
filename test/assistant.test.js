@@ -433,3 +433,99 @@ test('MINOR: the second call\'s real usage is booked too', async () => {
     assert.ok(s.app.budget.status().spent_inr >= 1.9, 'spent ' + s.app.budget.status().spent_inr);
   } finally { await s.close(); }
 });
+
+// ---------------------------------------------------------------------------------------------
+// Live-eval fixes (12 Dec)
+// ---------------------------------------------------------------------------------------------
+test('eval: customer.add, customer.update (spoken phone) and supplier.set come back and are saved', async () => {
+  const plans = {
+    'Add a new customer called Farhan': [{ type: 'customer.add', name: 'Farhan', phone: null, spoken: 'Add a new customer called Farhan' }],
+    'Pinky ka number 9876543210 save karo': [{ type: 'customer.update', id: 'c_pinky', phone: '9876543210', name: null, aliases: null, spoken: 'Pinky ka number 9876543210' }],
+    'supplier ka number 9812345678 hai, naam Gupta Traders': [{ type: 'supplier.set', name: 'Gupta Traders', phone: '9812345678', spoken: 'supplier ka number 9812345678 hai, naam Gupta Traders' }]
+  };
+  const s = await start((u) => ({ say: 'ok', ask: null, actions: plans[u] }));
+  try {
+    for (const u of Object.keys(plans)) {
+      const r = await s.say(u);
+      assert.strictEqual(r.json.actions.length, 1, u + ' ' + r.text);
+      assert.strictEqual(r.json.actions[0].done, true, u + ' ' + r.text);
+    }
+    const st = (await s.call('GET', '/api/state')).json;
+    assert.ok(st.customers.some((c) => c.display_name === 'Farhan'));
+    assert.strictEqual(st.customers.find((c) => c.id === 'c_pinky').phone, '9876543210');
+    assert.deepStrictEqual(st.shop.supplier, { name: 'Gupta Traders', phone: '9812345678' });
+  } finally { await s.close(); }
+});
+
+test('eval: with stock OFF, stock actions are offered ("स्टॉक चालू करके जोड़ूँ?"); the tap turns stock on and applies them', async () => {
+  const plans = {
+    '20 किलो आटा, 2 किलो चाय पत्ती और 48 पैकेट मैगी आई है': [{ type: 'stock.in', items: [{ name: 'आटा', item_id: null, qty: 20, unit: 'kg', price: null }, { name: 'चाय पत्ती', item_id: null, qty: 2, unit: 'kg', price: null }, { name: 'मैगी', item_id: null, qty: 48, unit: 'packet', price: null }], spoken: 'x' }],
+    'Got 25 kg sugar from the supplier at 41 per kg': [{ type: 'stock.in', items: [{ name: 'sugar', item_id: null, qty: 25, unit: 'kg', price: 41 }], spoken: 'x' }],
+    'atta gin liya, ab 18 kilo hai': [{ type: 'stock.recount', item: 'आटा', qty: 18, unit: 'kg', spoken: 'x' }],
+    'maggi 30 packet se kam ho to batana': [{ type: 'stock.threshold', item: 'मैगी', qty: 30, unit: 'packet', spoken: 'x' }]
+  };
+  const s = await start((u) => ({ say: 'ok', ask: null, actions: plans[u] }));
+  try {
+    const first = await s.say('20 किलो आटा, 2 किलो चाय पत्ती और 48 पैकेट मैगी आई है');
+    const a = first.json.actions[0];
+    assert.strictEqual(a.status, 'confirm', first.text);
+    assert.ok(a.reasons.includes('stock_off'));
+    assert.strictEqual(a.note_hi, 'स्टॉक चालू करके जोड़ूँ?');
+    assert.ok(a.note_en);
+    assert.ok(a.items.every((it) => it.traced), 'every quantity was said (48 पैकेट too)');
+    const c = await s.call('POST', '/api/assistant/confirm', { plan_id: first.json.plan_id, action_ids: ['a0'] });
+    assert.strictEqual(c.json.actions[0].done, true, c.text);
+    let st = (await s.call('GET', '/api/stock')).json;
+    assert.strictEqual(st.enabled, true, 'the tap turned stock on');
+    assert.strictEqual(st.items.find((i) => i.name === 'मैगी').on_hand_base, 48);
+    // now stock is on: the next ones save without a tap; price ≠ qty is fine
+    const sugar = await s.say('Got 25 kg sugar from the supplier at 41 per kg');
+    assert.strictEqual(sugar.json.actions[0].done, true, sugar.text);
+    assert.strictEqual(sugar.json.actions[0].items[0].price, 41);
+    const re = await s.say('atta gin liya, ab 18 kilo hai');
+    assert.strictEqual(re.json.actions[0].status, 'confirm', 'a recount resets stock: one tap');
+    await s.call('POST', '/api/assistant/confirm', { plan_id: re.json.plan_id, action_ids: ['a0'] });
+    const th = await s.say('maggi 30 packet se kam ho to batana');
+    assert.strictEqual(th.json.actions[0].done, true, th.text);
+    st = (await s.call('GET', '/api/stock')).json;
+    assert.strictEqual(st.items.find((i) => i.name === 'आटा').on_hand_base, 18000);
+    assert.strictEqual(st.items.find((i) => i.name === 'मैगी').min_base, 30);
+  } finally { await s.close(); }
+});
+
+test('eval: corrections "300 nahi 350 diye" -> 350 is spoken and saves; the 300 never does', async () => {
+  const s = await start(() => ({ say: 'ok', ask: null, actions: [pay('c_pinky', 350, '300 nahi 350 diye')] }));
+  try {
+    const before = (await s.bal('c_pinky')).balance;
+    const r = await s.say('Pinky ne 300 nahi 350 diye');
+    assert.strictEqual(r.json.actions[0].done, true, r.text);
+    assert.strictEqual((await s.bal('c_pinky')).balance, before - 350);
+  } finally { await s.close(); }
+  const v = A.validatePlan({ say: '', actions: [pay('c1', 300, 'x')] }, { utterance: 'Pinky ne 300 nahi 350 diye', customers: [{ id: 'c1', display_name: 'Pinky', balance: 0 }], entries: [] });
+  assert.strictEqual(v.actions[0].status, 'confirm', 'the corrected-away 300 waits for a tap');
+});
+
+test('eval: the snapshot carries exact facts for answers (top dues, low stock, last stock-in, period totals, oldest overdue), ≤ 6 KB', () => {
+  const now = Date.parse('2026-12-12T08:00:00Z');
+  const customers = [
+    { id: 'c1', display_name: 'Verma ji', balance: 1270, due_days: 40 }, { id: 'c2', display_name: 'Pinky', balance: 95, due_days: 3 },
+    { id: 'c3', display_name: 'Mohan', balance: 600, due_days: 20 }, { id: 'c4', display_name: 'Clear', balance: 0 }
+  ];
+  const e = (id, cid, intent, amount, daysAgo) => ({ id, customer_id: cid, intent, amount, status: 'saved', created_at: new Date(now - daysAgo * 86400000).toISOString() });
+  const entries = [e('a', 'c1', 'credit', 100, 0), e('b', 'c2', 'payment', 50, 1), e('c', 'c3', 'credit', 70, 5), e('d', 'c3', 'credit', 30, 20)];
+  const stockItems = [
+    { id: 's1', name: 'cheeni', display_unit: 'kg', on_hand_display: '≈ 3 kg', low: true, names: ['sugar'], last_in_at: new Date(now - 14 * 86400000).toISOString(), last_in_display: '10 kg' },
+    { id: 's2', name: 'chai patti', display_unit: 'kg', on_hand_display: '≈ 2 kg', low: false, names: [], last_in_at: '2026-11-28T06:00:00Z', last_in_display: '5 kg' }
+  ];
+  const snap = A.buildSnapshot({ shop: { name: 'S' }, customers, entries, stockItems, now });
+  const f = snap.facts;
+  assert.deepStrictEqual(f.top_dues, [{ name: 'Verma ji', amount: 1270 }, { name: 'Mohan', amount: 600 }, { name: 'Pinky', amount: 95 }]);
+  assert.deepStrictEqual(f.low_stock, [{ name: 'cheeni', on_hand: '3 kg' }]);
+  assert.deepStrictEqual(f.oldest_overdue, { name: 'Verma ji', days: 40, amount: 1270 });
+  assert.deepStrictEqual(f.today, { credit: 100, paid: 0 });
+  assert.deepStrictEqual(f.yesterday, { credit: 0, paid: 50 });
+  assert.deepStrictEqual(f.last_7_days, { credit: 170, paid: 50 });
+  assert.strictEqual(snap.stock.find((i) => i.id === 's2').last_in_date, '2026-11-28');
+  assert.strictEqual(snap.stock.find((i) => i.id === 's2').last_in_qty, '5 kg');
+  assert.ok(Buffer.byteLength(JSON.stringify(snap)) <= 6000);
+});

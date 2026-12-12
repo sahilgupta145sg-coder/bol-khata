@@ -103,6 +103,18 @@ function numbersIn(text) {
     for (const g of P.numberGroups(toks)) put(g.value, toks[g.end + 1] ? toks[g.end + 1].raw : '');
   } catch (e) { /* rules parser could not read it: digits still count */ }
   for (const g of regionalGroups(t)) put(g.value, g.next);
+  // self-corrections: "300 nahi 350", "300 नहीं 350", "300 no 350": the first number was taken back
+  for (const m of t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(?:rs\.?|rupaye|rupees|रुपये|₹)?\s*(?:nahi|nahin|nahi\s+balki|नहीं|नही|not|no|sorry)\s*,?\s*(\d[\d,]*(?:\.\d+)?)/gi)) {
+    const a = Number(m[1].replace(/,/g, '')), b = Number(m[2].replace(/,/g, ''));
+    if (a !== b && money.has(a) && !new RegExp('(^|\\D)' + m[1] + '(\\D|$)').test(t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length))) money.delete(a);
+  }
+  try {
+    const toks = P.tokenize(t), gs = P.numberGroups(toks);
+    for (let k = 0; k + 1 < gs.length; k++) {
+      const between = toks.slice(gs[k].end + 1, gs[k + 1].start).map((x) => x.c);
+      if (between.length && between.length <= 2 && between.some((w) => /^(nahi|nahin|nhi|not|no)$/.test(w) || w === 'नहीं' || w === 'नही')) money.delete(gs[k].value);
+    }
+  } catch (e) { /* digits path above already handled it */ }
   return { money: [...money], qty: [...qty] };
 }
 // every number the utterance says (rupees or quantities)
@@ -163,6 +175,7 @@ function buildSnapshot(input, maxBytes = 6000) {
     if (al.length) o.aliases = al;
     if (i.low) o.low = true;
     if (i.last_in_at) o.last_in_date = dayKey(i.last_in_at);
+    if (i.last_in_display) o.last_in_qty = String(i.last_in_display).replace(/^≈\s*/, '');
     if (i.last_sale_at) o.last_out_date = dayKey(i.last_sale_at);
     return o;
   }) : null;
@@ -175,6 +188,17 @@ function buildSnapshot(input, maxBytes = 6000) {
     totals: { today_credit: sum(todays, 'credit'), today_paid: sum(todays, 'payment'), total_due: (input.customers || []).reduce((a, c) => a + Math.max(0, c.balance), 0) }
   };
   if (stock) snap.stock = stock;
+  // exact facts for questions, computed here (the model reads them, it does not add up)
+  const period = (fromDay, toDay) => { const l = live.filter((e) => { const d = dayKey(e.created_at); return d >= fromDay && d <= toDay; }); return { credit: sum(l, 'credit'), paid: sum(l, 'payment') }; };
+  const yday = dayKey(now - DAY_MS);
+  const owing = (input.customers || []).filter((c) => c.balance > 0);
+  const oldest = owing.filter((c) => c.due_days > 0).sort((a, b) => b.due_days - a.due_days)[0];
+  snap.facts = {
+    top_dues: owing.slice().sort((a, b) => b.balance - a.balance).slice(0, 5).map((c) => ({ name: str(c.display_name, 40), amount: c.balance })),
+    oldest_overdue: oldest ? { name: str(oldest.display_name, 40), days: oldest.due_days, amount: oldest.balance } : null,
+    today: period(today, today), yesterday: period(yday, yday), last_7_days: period(dayKey(now - 6 * DAY_MS), today)
+  };
+  if (stock) snap.facts.low_stock = (input.stockItems || []).filter((i) => i.low).map((i) => ({ name: str(i.name, 30), on_hand: String(i.on_hand_display || '').replace(/^≈\s*/, '') }));
   const sup = input.supplier || {};
   if (sup.name || sup.phone) snap.supplier = { name: sup.name || null, phone: !!sup.phone };
   // fit: drop the oldest entries first, then the least active customers, then stock items
@@ -309,8 +333,10 @@ function validatePlan(plan, ctx) {
     const act = { i, type: a && typeof a.type === 'string' ? a.type : 'unknown', spoken: str(a && a.spoken, 300) };
     const done = (status) => { act.status = status; if (reasons.length) act.reasons = reasons; out.actions.push(act); };
     if (!KNOWN.has(act.type)) { reasons.push('unknown_type'); return done('rejected'); }
-    if (notEntry && (MONEY.has(act.type) || STOCK_WRITE.has(act.type))) { reasons.push('not_entry:' + notEntry); return done('rejected'); }
-    if (STOCK_WRITE.has(act.type) && !stockOn) { reasons.push('stock_off'); return done('rejected'); }
+    // refusals/promises are about money; goods arriving from a supplier are not ("from the supplier at 41")
+    if (notEntry && MONEY.has(act.type)) { reasons.push('not_entry:' + notEntry); return done('rejected'); }
+    // stock is off: offer it, the tap turns stock on first (never dropped)
+    if (STOCK_WRITE.has(act.type) && !stockOn) { reasons.push('stock_off'); act.note_hi = 'स्टॉक चालू करके जोड़ूँ?'; act.note_en = 'Turn on stock and add this?'; }
     if (unchecked && (MONEY.has(act.type) || STOCK_WRITE.has(act.type))) reasons.push('language_unchecked');
     switch (act.type) {
       case 'ledger.sale': {
@@ -560,6 +586,12 @@ async function execute(actions, ctx) {
   }
   const itemsForLedger = (list) => (list || []).map((it) => ({ name: it.name, qty: it.qty, unit: it.unit }));
 
+  // a confirmed stock action while stock is off: the owner's tap turns stock on first
+  if (actions.some((a) => STOCK_WRITE.has(a.type)) && !(ctx.stock && ctx.stock.on)) {
+    const on = await ctx.api('PUT', '/api/stock/settings', { enabled: true, paused: false });
+    const view = ok(on) ? await ctx.api('GET', '/api/stock') : null;
+    if (view && ok(view)) ctx.stock = { on: true, enabled: true, items: (view.json.items || []).slice(), settings: view.json.settings || {} };
+  }
   for (const a of actions) {
     const i = a.i;
     try {

@@ -200,12 +200,12 @@ function countingMovements(doc, ledger) {
 
 function computeItems(doc, ledger) {
   const per = new Map();
-  for (const it of doc.items) per.set(it.id, { on: 0, counted: false, last_in_at: null, last_sale_at: null, unknown: 0 });
+  for (const it of doc.items) per.set(it.id, { on: 0, counted: false, last_in_at: null, last_in_base: null, last_sale_at: null, unknown: 0 });
   for (const m of countingMovements(doc, ledger)) {
     const p = per.get(m.item_id);
     if (!p) continue;
     if (m.kind === 'opening' || m.kind === 'recount') { p.on = m.qty_base; p.counted = true; }
-    else if (m.kind === 'stock_in') { p.on += m.qty_base; p.last_in_at = m.at; }
+    else if (m.kind === 'stock_in') { p.on += m.qty_base; p.last_in_at = m.at; p.last_in_base = m.qty_base; }
     else if (m.kind === 'sale' || m.kind === 'cash_sale') {
       p.last_sale_at = m.at;
       if (m.qty_base == null) p.unknown++; else p.on -= m.qty_base;
@@ -216,7 +216,9 @@ function computeItems(doc, ledger) {
     const low = it.min_base > 0 && p.on <= it.min_base;
     return Object.assign({}, it, {
       on_hand_base: p.on, on_hand_display: '≈ ' + displayQty(p.on, it, 'en'), on_hand_display_hi: '≈ ' + displayQty(p.on, it, 'hi'),
-      low, needs_recount: p.on < 0, last_in_at: p.last_in_at, last_sale_at: p.last_sale_at, unknown_qty_sales: p.unknown
+      low, needs_recount: p.on < 0, last_in_at: p.last_in_at, last_sale_at: p.last_sale_at, unknown_qty_sales: p.unknown,
+      // how much came in last time ("chai patti kab aayi, kitni aayi")
+      last_in_display: p.last_in_base == null ? null : displayQty(p.last_in_base, it, 'en')
     });
   });
 }

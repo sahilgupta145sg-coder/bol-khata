@@ -51,7 +51,7 @@ test('schema: every ADR 005 action type, strict-mode shape (all properties requi
 });
 
 test('few-shots: valid plans, diverse, include the Uma and the Verma "rest" sentences', () => {
-  assert.ok(AP.FEWSHOTS.length >= 10 && AP.FEWSHOTS.length <= 16);
+  assert.ok(AP.FEWSHOTS.length >= 10 && AP.FEWSHOTS.length <= 18);
   assert.ok(AP.FEWSHOTS.some((f) => f.user.includes('उमा')));
   assert.ok(AP.FEWSHOTS.some((f) => /Verma/.test(f.user) && /rest/.test(f.user)));
   const types = new Set(AP.FEWSHOTS.flatMap((f) => f.plan.actions.map((a) => a.type)));
@@ -211,4 +211,37 @@ test('eval --live: demo khata + sentences against a local fake server, scored', 
   assert.match(out.s, /PASS\s+hg1/);
   assert.match(out.s, /FAIL\s+neg1/);        // the fake saved money for a refusal: scored as a failure
   assert.match(out.s, /Score: 1\/2/);
+});
+
+test('eval scoring: server-shaped actions (customer:{id,name}, before) are understood', () => {
+  const rem = { actions: [{ type: 'reminder.customer', customer: 'c_verma' }] };
+  assert.strictEqual(EV.score(rem, { say: '', ask: null, actions: [{ type: 'reminder.customer', customer: { id: 'c_verma', name: 'Verma ji' }, statement_days: 30 }] }).ok, true);
+  assert.strictEqual(EV.score(rem, { say: '', ask: null, actions: [{ type: 'reminder.customer', customer_id: 'c_verma', statement_days: 30 }] }).ok, true);
+  assert.strictEqual(EV.score(rem, { say: '', ask: null, actions: [{ type: 'reminder.customer', customer: { id: 'c_pinky' } }] }).ok, false);
+  const ed = { actions: [{ type: 'ledger.edit', entry_id: 'e1', amount: 350, old: 300 }] };
+  assert.strictEqual(EV.score(ed, { say: '', ask: null, actions: [{ type: 'ledger.edit', entry_id: 'e9', amount: 350, before: { amount: 300 } }] }).ok, true);
+  assert.strictEqual(EV.score(ed, { say: '', ask: null, actions: [{ type: 'ledger.edit', entry_id: 'e9', amount: 350, before: { amount: 100 } }] }).ok, false);
+  const upd = { actions: [{ type: 'customer.update', id: 'c_pinky', phone: '9876543210' }] };
+  assert.strictEqual(EV.score(upd, { say: '', ask: null, actions: [{ type: 'customer.update', customer: { id: 'c_pinky' }, phone: '+91 98765 43210' }] }).ok, true);
+});
+test('prompt: the product rules the live eval missed are spelled out (and shown)', () => {
+  assert.match(AP.SYSTEM, /ONE ledger\.sale \{total X\+Y, paid X, credit Y\}/);
+  assert.match(AP.SYSTEM, /300 nahi 350 diye" = ONE action with 350/);
+  assert.match(AP.SYSTEM, /put it on his account/);
+  assert.match(AP.SYSTEM, /Rakesh Sharma ya Mohan Sharma\?/);
+  assert.match(AP.SYSTEM, /names the person or item AND gives the number/);
+  const f = (u) => AP.FEWSHOTS.find((x) => x.user === u);
+  assert.strictEqual(f('राकेश शर्मा ने 300 दिए, 500 उधार').plan.actions.length, 1);
+  assert.deepStrictEqual(f('Sharma ji 200 udhaar').plan.actions, []);
+  assert.ok(f('Sharma ji 200 udhaar').plan.ask);
+  assert.strictEqual(f('Mehta bhai ne 300 nahi 350 aapya').plan.actions[0].amount, 350);
+});
+
+test('prompt: facts, people/supplier actions with spoken digits, stock even when off', () => {
+  for (const f of ['top_dues', 'oldest_overdue', 'last_7_days', 'low_stock', 'last_in_qty']) assert.ok(AP.SYSTEM.includes(f), f);
+  assert.match(AP.SYSTEM, /even if the snapshot shows stock off/);
+  const types = AP.FEWSHOTS.flatMap((f) => f.plan.actions.map((a) => a.type));
+  for (const t of ['customer.add', 'customer.update', 'supplier.set']) assert.ok(types.includes(t), t);
+  // phone digits in the examples are the spoken ones
+  for (const f of AP.FEWSHOTS) for (const a of f.plan.actions) if (a.phone) assert.strictEqual(a.phone, P.extractPhoneDigits(f.user), f.user);
 });

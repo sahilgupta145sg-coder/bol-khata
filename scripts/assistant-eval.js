@@ -66,7 +66,8 @@ const threshold = (item, qty) => ({ type: 'stock.threshold', item, qty });
 const remind = (customer) => ({ type: 'reminder.customer', customer });
 const remindAll = (min_due, strict) => ({ type: 'reminder.all', min_due, strict });
 const order = (items) => ({ type: 'supplier.order', items });
-const edit = (entry_id, amount) => ({ type: 'ledger.edit', entry_id, amount });
+// old: the amount the owner says was wrong ("300 nahi 350") - the newest entry with it is also right
+const edit = (entry_id, amount, old) => ({ type: 'ledger.edit', entry_id, amount, old });
 const del = (entry_id) => ({ type: 'ledger.delete', entry_id });
 const setting = (fields) => Object.assign({ type: 'settings.set' }, fields);
 const addCust = (name) => ({ type: 'customer.add', name });
@@ -171,7 +172,7 @@ const CASES = [
   ['sp3', 'en', 'order 10 packets maggi and 5 kg tea from the supplier', { actions: [order([I(MAGGI, 10), I(CHAI, 5)])] }],
   ['sp4', 'hinglish', 'supplier ka number 9812345678 hai, naam Gupta Traders', { actions: [{ type: 'supplier.set' }] }],
   // --- edits / deletes ---
-  ['ed1', 'hinglish', `pichli entry ${lastEntry.amount} nahi ${lastEntry.amount + 50} thi`, { actions: [edit(lastEntry.id, lastEntry.amount + 50)] }],
+  ['ed1', 'hinglish', `pichli entry ${lastEntry.amount} nahi ${lastEntry.amount + 50} thi`, { actions: [edit(lastEntry.id, lastEntry.amount + 50, lastEntry.amount)] }],
   ['ed2', 'hinglish', 'pichli entry hata do', { actions: [del(lastEntry.id)] }],
   ['ed3', 'hinglish', `Verma ji ki last entry galat hai, ${lastEntryOf('c_verma').amount + 100} karo`, { actions: [edit(lastEntryOf('c_verma').id, lastEntryOf('c_verma').amount + 100)] }],
   // --- customers / settings ---
@@ -219,18 +220,25 @@ function itemsOk(want, got) {
   const list = Array.isArray(got) ? got.slice() : [];
   return want.every((w) => { const i = list.findIndex((g) => itemOk(w, g)); if (i < 0) return false; list.splice(i, 1); return true; });
 }
+// the plan says customer_id / id; the server's reply may say customer:{id, name} instead
+const refId = (got, key) => got[key] || (got.customer && typeof got.customer === 'object' ? got.customer.id : got.customer) || null;
 function actionOk(want, got) {
   if (!got || got.type !== want.type) return false;
   switch (want.type) {
     case 'ledger.sale': return custOk(want.customer, got.customer) && near(want.credit, got.credit) && near(want.paid, got.paid || 0) && (want.total == null || got.total == null || near(want.total, got.total));
     case 'ledger.payment': return custOk(want.customer, got.customer) && near(want.amount, got.amount);
-    case 'ledger.edit': return got.entry_id === want.entry_id && (want.amount == null || near(want.amount, got.amount));
+    case 'ledger.edit': {
+      // the server may add what the entry was ("before"); the entry it points at must be the one meant
+      const before = got.before && typeof got.before === 'object' ? got.before : null;
+      const idOk = got.entry_id === want.entry_id || (want.old != null && before && near(before.amount, want.old));
+      return idOk && (want.amount == null || near(want.amount, got.amount));
+    }
     case 'ledger.delete': return got.entry_id === want.entry_id;
     case 'customer.add': return low(got.name).includes(low(want.name));
-    case 'customer.update': return got.id === want.id && (!want.phone || String(got.phone || '').replace(/\D/g, '').endsWith(want.phone));
+    case 'customer.update': return refId(got, 'id') === want.id && (!want.phone || String(got.phone || '').replace(/\D/g, '').endsWith(want.phone));
     case 'stock.in': case 'stock.out': case 'supplier.order': return itemsOk(want.items, got.items);
     case 'stock.recount': case 'stock.threshold': return itemOk({ names: want.item, qty: want.qty }, { name: got.item, qty: got.qty });
-    case 'reminder.customer': return got.customer_id === want.customer;
+    case 'reminder.customer': return refId(got, 'customer_id') === want.customer;
     case 'reminder.all': return (want.min_due == null ? got.min_due == null || got.min_due === 0 : near(want.min_due, got.min_due)) && (want.strict == null || got.strict === want.strict);
     case 'settings.set': return Object.keys(want).filter((k) => k !== 'type').every((k) => low(got[k]) === low(want[k]));
     default: return true;

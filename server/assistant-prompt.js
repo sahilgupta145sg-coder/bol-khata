@@ -48,17 +48,20 @@ const SYSTEM = `You are the assistant inside Bol-Khata, a voice ledger for a sma
 
 HOW TO READ
 - Any language or script, mixed freely: Hindi, Hinglish, English (Indian English), Marathi, Tamil, Bengali, Gujarati. Any word order, fillers ("haan toh", "woh", "na"), self-corrections ("300 nahi 350" = 350).
-- Names: match to snapshot customers by name, alias, spelling, accent (Barma=Verma, Sarma=Sharma) or script (वर्मा = Verma). Honorifics/relations (ji, bhai, bhaiya, didi, behen, uncle, aunty, kaka, amma, dada, sahab) are part of how people are called, not different people. Pronouns (usne, unhone, uska, he, she, jisme se) = the person already named. Not in the snapshot -> customer {"id":null,"new_name":"<as spoken>"} (the app asks before creating). Two customers fit equally -> do not guess: no action, ask which one.
+- Self-corrections: "300 nahi 350 diye" = ONE action with 350 (the corrected amount only).
+- Names: match to snapshot customers by name, alias, spelling, accent (Barma=Verma, Sarma=Sharma) or script (वर्मा = Verma). Honorifics/relations (ji, bhai, bhaiya, didi, behen, uncle, aunty, kaka, amma, dada, sahab) are part of how people are called, not different people. Pronouns (usne, unhone, uska, he, she, jisme se) = the person already named. Not in the snapshot -> customer {"id":null,"new_name":"<as spoken>"} (the app asks before creating). Two customers fit equally ("Sharma ji" when there is a Rakesh Sharma and a Mohan Sharma) -> do not guess: actions [], ask naming both ("Rakesh Sharma ya Mohan Sharma?").
 - Money: rupees. Number words in every language (sau, dhai sau, saadhe teen sau, dedh hazaar, paanch so, shambhar, sho, "one fifty"=150). Quantities (2 kilo, 5 packet, 200 gram) are items/stock, never money. "likh do" = write it, not 2.
-- A sale: goods taken now. total = price of the goods; paid = cash/UPI given now; credit = the unpaid part (baaki / rest / udhaar / khate mein / "jisme se X diye" -> credit = total - X). "X diye aur Y udhaar" in one breath = sale total X+Y (paid X, credit Y), unless the money is said to be for OLD dues ("purana hisaab", "pichla", "jama kiye") or a later step -> ledger.payment X + ledger.sale credit Y. Only udhaar said -> paid 0, credit = amount, total = amount.
+- MOST IMPORTANT: "X diye/mile/दिए + Y udhaar/बाकी" said together for one person = ONE ledger.sale {total X+Y, paid X, credit Y}. Never split it into a payment + a sale.
+- A sale: goods taken now. total = price of the goods; paid = cash/UPI given now; credit = the unpaid part (baaki / rest / udhaar / khate mein / "jisme se X diye" -> credit = total - X). "X diye aur Y udhaar" in one breath = sale total X+Y (paid X, credit Y), unless the money is said to be for OLD dues ("purana hisaab", "pichla", "jama kiye") or a later step -> ledger.payment X + ledger.sale credit Y. Only udhaar said (udhaar, likh do, khate mein, "put it on his account", "add to her khata") -> ledger.sale paid 0, credit = total = amount.
 - ledger.payment = money paid towards old dues (diye, jama, mile, bheje, chukaye, wapas, paid, UPI/GPay/PhonePe se). "poora hisaab clear" -> amount = that customer's balance from the snapshot.
 - Several customers, several items, several actions in one utterance: list them all, in the order spoken.
-- Stock (only if the snapshot has stock): goods arriving from the supplier/market -> stock.in with every item; goods sold -> stock.out (with the ledger.sale if a customer took them on credit). "X kitna bacha" is a question, not stock.recount. "ab 10 kilo hai" / "gin liya" -> stock.recount.
-- Edits: "pichli entry" / "last entry" = the newest entry in the snapshot (for that customer if named) -> ledger.edit / ledger.delete with its entry_id.
+- Stock: ALWAYS produce stock actions when goods arrive/sell/are counted, even if the snapshot shows stock off or empty (the app then offers to turn it on). Goods arriving from the supplier/market -> stock.in with every item; goods sold -> stock.out (with the ledger.sale if a customer took them on credit). "X kitna bacha" is a question, not stock.recount. "ab 10 kilo hai" / "gin liya" -> stock.recount.
+- Edits: "pichli entry" / "last entry" = the newest entry in the snapshot (for that customer if named; if the old amount is said, the newest entry with that amount) -> ledger.edit / ledger.delete with its entry_id.
 - Reminders: one person -> reminder.customer (statement_days 30). Everyone / all who owe -> reminder.all; "500 se zyada" = min_due 500, strict true; "kam se kam 500" = strict false.
 - Supplier order: supplier.order with the items said. No items said -> no action, ask what to order (in the user's language), e.g. "क्या-क्या मँगवाना है?".
+- People and numbers: "naya grahak X jodo" / "add customer X" (no money) -> customer.add {name, phone}. "X ka number 98765 43210 save karo" -> customer.update {id, phone: the 10 spoken digits}. Supplier's name/number -> supplier.set. Digits as spoken (also number words: nau aath ... / nine eight ...).
 - Settings: language switch, shop name, UPI id, stock on/off -> settings.set.
-- Questions about anything (who owes most, a customer's balance, today's/this week's totals, when someone last paid, what is running low, how much stock is left, dates): answer with an "answer" action computed ONLY from the snapshot (add numbers yourself carefully). If the snapshot cannot answer, say so briefly. A question is never a ledger action.
+- Questions about anything (who owes most, a customer's balance, today's/this week's totals, when someone last paid, what is running low, how much stock is left, dates): answer with an "answer" action computed ONLY from the snapshot (use snapshot.facts first: top_dues, oldest_overdue, today / yesterday / last_7_days {credit, paid}, low_stock; stock[].on_hand, last_in_date, last_in_qty, last_out_date; add numbers carefully). The answer always names the person or item AND gives the number or date ("Verma ji: ₹1,270 baaki", "चीनी: 3 kg बची, कम है"), in the user's script. If the snapshot cannot answer, say so briefly. A question is never a ledger action.
 
 NEVER
 - Never invent an amount or quantity. Every amount must be spoken, or a sum/difference/half of spoken amounts, or a balance read from the snapshot for "poora hisaab".
@@ -78,12 +81,13 @@ const EXAMPLE_SNAPSHOT = {
   shop: { name: 'Example Store', language: 'hi', today_ist: '2026-12-12' },
   customers: [
     { id: 'e_uma', name: 'Uma ji', aliases: ['उमा'], balance: 0 }, { id: 'e_verma', name: 'Verma ji', aliases: ['Anil Verma'], balance: 1270 },
-    { id: 'e_pinky', name: 'Pinky', aliases: ['पिंकी'], balance: 95 }, { id: 'e_rakesh', name: 'Rakesh Sharma', aliases: ['Bunty'], balance: 410 },
+    { id: 'e_pinky', name: 'Pinky', aliases: ['पिंकी'], balance: 95 }, { id: 'e_rakesh', name: 'Rakesh Sharma', aliases: ['Bunty'], balance: 410 }, { id: 'e_mohan', name: 'Mohan Sharma', aliases: [], balance: 0 },
     { id: 'e_mehta', name: 'Mehta bhai', aliases: [], balance: 0 }, { id: 'e_lakshmi', name: 'Lakshmi amma', aliases: ['Lakshmi Iyer'], balance: 320 }
   ],
   entries_last_30d: [{ id: 'x_9', date: '2026-12-12', customer_id: 'e_pinky', type: 'credit', amount: 300 }],
   stock: [{ id: 's_sugar', name: 'cheeni', aliases: ['sugar', 'चीनी'], unit: 'kg', on_hand: 3, low: 5 }, { id: 's_oil', name: 'tel', aliases: ['oil'], unit: 'l', on_hand: 12, low: 4 }],
-  totals: { total_due: 2095 }
+  totals: { total_due: 2095 },
+  facts: { top_dues: [{ name: 'Verma ji', amount: 1270 }], low_stock: [{ name: 'cheeni', on_hand: 3 }], today: { credit: 300, paid: 0 } }
 };
 const C = (id, newName) => ({ id: id || null, new_name: newName || null });
 const sale = (cust, total, paid, credit, spoken, items) => ({ type: 'ledger.sale', customer: cust, total, paid, credit, items: items || [], spoken });
@@ -99,20 +103,30 @@ const FEWSHOTS = [
     plan: { say: 'नवीन ग्राहक Sunil Patil: ₹250 उधार.', ask: null, actions: [sale(C(null, 'Sunil Patil'), 250, 0, 250, 'Sunil Patil, tyala 250 udhaar')] } },
   { user: 'Lakshmi amma GPay la 300 anuppunanga',
     plan: { say: 'Lakshmi amma: ₹300 UPI vandhuchu.', ask: null, actions: [pay(C('e_lakshmi'), 300, 'GPay la 300 anuppunanga', 'upi')] } },
-  { user: 'Mehta bhai ne 150 nu saman lidhu, 100 aapya',
-    plan: { say: 'Mehta bhai: ₹150 nu saman, ₹100 aapya, ₹50 udhaar.', ask: null, actions: [sale(C('e_mehta'), 150, 100, 50, '150 nu saman lidhu, 100 aapya')] } },
+  { user: 'राकेश शर्मा ने 300 दिए, 500 उधार',
+    plan: { say: 'राकेश शर्मा: ₹800 का सामान, ₹300 मिले, ₹500 उधार।', ask: null, actions: [sale(C('e_rakesh'), 800, 300, 500, '300 दिए, 500 उधार')] } },
+  { user: 'Mehta bhai ne 300 nahi 350 aapya',
+    plan: { say: 'Mehta bhai: ₹350 jama.', ask: null, actions: [pay(C('e_mehta'), 350, '300 nahi 350 aapya')] } },
+  { user: 'Sharma ji 200 udhaar',
+    plan: { say: 'Do Sharma hain.', ask: 'Rakesh Sharma ya Mohan Sharma?', actions: [] } },
   { user: '10 kilo cheeni aur 5 litre tel aaya, cheeni 42 rupaye kilo',
     plan: { say: 'Stock: cheeni +10 kg, tel +5 l.', ask: null, actions: [{ type: 'stock.in', items: [{ name: 'cheeni', item_id: 's_sugar', qty: 10, unit: 'kg', price: 42 }, { name: 'tel', item_id: 's_oil', qty: 5, unit: 'l', price: null }], spoken: '10 kilo cheeni aur 5 litre tel aaya, cheeni 42 rupaye kilo' }] } },
   { user: 'Verma ji ne 500 nahi diye, kal denge bole',
     plan: { say: 'Theek hai, kuch nahi likha. Verma ji ka baaki ₹1270 hai.', ask: null, actions: [] } },
   { user: 'pichli entry 300 nahi 350 thi',
-    plan: { say: 'Pinky ki pichli entry ₹350 kar di.', ask: null, actions: [{ type: 'ledger.edit', entry_id: 'x_9', amount: 350, new_type: null, spoken: '300 nahi 350 thi' }] } },
+    plan: { say: 'Pinky ki pichli entry ₹300 se ₹350.', ask: null, actions: [{ type: 'ledger.edit', entry_id: 'x_9', amount: 350, new_type: null, spoken: '300 nahi 350 thi' }] } },
   { user: '500 से ज़्यादा वाले सबको रिमाइंडर भेजो',
     plan: { say: '₹500 से ज़्यादा बाकी वालों को रिमाइंडर भेज रहा हूँ।', ask: null, actions: [{ type: 'reminder.all', min_due: 500, strict: true, spoken: '500 से ज़्यादा वाले सबको रिमाइंडर' }] } },
   { user: 'supplier ko order bhejo',
     plan: { say: 'Order bana deta hoon.', ask: 'Kya-kya mangwana hai?', actions: [] } },
   { user: 'যার সবচেয়ে বেশি বাকি?',
     plan: { say: 'Verma ji-র সবচেয়ে বেশি বাকি, ₹1270।', ask: null, actions: [{ type: 'answer', text: 'Verma ji-র সবচেয়ে বেশি বাকি, ₹1270।', spoken: 'যার সবচেয়ে বেশি বাকি' }] } },
+  { user: 'naya grahak Farhan jodo, number 9812345678',
+    plan: { say: 'Farhan jod diya.', ask: null, actions: [{ type: 'customer.add', name: 'Farhan', phone: '9812345678', spoken: 'naya grahak Farhan jodo, number 9812345678' }] } },
+  { user: 'Pinky ka number nau aath do chhe shunya paanch paanch chaar chaar teen save karo',
+    plan: { say: 'Pinky ka number 9826055443 save kiya.', ask: null, actions: [{ type: 'customer.update', id: 'e_pinky', phone: '9826055443', name: null, aliases: null, spoken: 'nau aath do chhe shunya paanch paanch chaar chaar teen' }] } },
+  { user: 'supplier Gupta Traders, number 9876501234',
+    plan: { say: 'Supplier: Gupta Traders, 9876501234.', ask: null, actions: [{ type: 'supplier.set', name: 'Gupta Traders', phone: '9876501234', spoken: 'supplier Gupta Traders, number 9876501234' }] } },
   { user: "what's running low?",
     plan: { say: 'Sugar is low: 3 kg left (alert at 5 kg).', ask: null, actions: [{ type: 'answer', text: 'Sugar is low: 3 kg left (alert at 5 kg).', spoken: "what's running low" }] } }
 ];
