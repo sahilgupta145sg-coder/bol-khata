@@ -911,6 +911,13 @@ async function assistantContext(req) {
     const r = await app.inject(req, 'GET', '/api/stock');
     if (r.status === 200 && r.json) stock = { on: !!(r.json.enabled && !r.json.paused), enabled: !!r.json.enabled, items: (r.json.items || []).slice(), settings: r.json.settings || {} };
   }
+  // 3 key lines of the stock report ("kya zyada bik raha hai", "kya mangwana chahiye")
+  if (stock && stock.enabled && stock.items.length) {
+    const ins = await app.inject(req, 'GET', '/api/stock/insights');
+    const lines = ins.status === 200 && ins.json && ins.json.report ? ins.json.report.lines : [];
+    const en = V.lang(slot.db.shop.language, 'hi') === 'en';
+    stock.insights = ['top', 'runs_out', 'dead', 'slow', 'value'].map((t) => lines.find((l) => l.type === t)).filter(Boolean).slice(0, 3).map((l) => (en ? l.en : l.hi));
+  }
   const shop = slot.db.shop;
   const dist = stock && stock.settings && stock.settings.distributor;
   const supplier = shop.supplier && (shop.supplier.name || shop.supplier.phone) ? shop.supplier : dist ? { name: dist.name || null, phone: String(dist.phone || '').replace(/^\+91/, '') } : null;
@@ -935,7 +942,7 @@ async function assistantRoute(req, res) {
   const lang = V.lang(String(b.lang || '').slice(0, 2), V.lang(slot.db.shop.language, 'hi'));
   const t0 = Date.now();
   const ctx = await assistantContext(req);
-  const snapshot = Assistant.buildSnapshot({ shop: ctx.shop, customers: ctx.customers, entries: slot.db.entries, stockItems: ctx.stock && ctx.stock.enabled ? ctx.stock.items : null, supplier: ctx.supplier });
+  const snapshot = Assistant.buildSnapshot({ shop: ctx.shop, customers: ctx.customers, entries: slot.db.entries, stockItems: ctx.stock && ctx.stock.enabled ? ctx.stock.items : null, stockInsights: ctx.stock && ctx.stock.insights, supplier: ctx.supplier });
   const convo = app.assistantMemory.get(slot.key);
   const deps = (ms) => ({ fetch: app.assistantFetch, key: app.keys.sarvam, base: app.sarvamBase, ms, spendCall: () => spend(req, 'assistant') });
   let first;

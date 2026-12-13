@@ -373,6 +373,139 @@ function computeInsights(doc, ledger, now = Date.now()) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 4b. Stock report for the owner (finale): top sellers, days of cover, reorder, slow/dead stock with
+//     the money locked in it, margins, total value; hi (Devanagari) + en lines with their numbers.
+// ---------------------------------------------------------------------------------------------
+const REPORT = { leadDays: 3, safetyDays: 2, slowCoverDays: 30, top: 5 };
+// base units -> the unit prices are quoted in (kg, L, packet or piece)
+function unitsOf(base, item) {
+  if (item.unit_kind === 'weight' || item.unit_kind === 'volume') return item.display_unit === 'g' || item.display_unit === 'ml' ? base : base / 1000;
+  if (item.display_unit === 'packet' && item.pack_base > 1) return base / item.pack_base;
+  return base;
+}
+const inr = (n) => Math.round(n);
+function computeReport(doc, ledger, now = Date.now()) {
+  const empty = { total_value: 0, top_7d: [], top_21d: [], cover: [], reorder: [], slow: [], dead: [], margins: [], lines: [], summary_hi: '', summary_en: '' };
+  if (!doc) return empty;
+  const items = computeItems(doc, ledger);
+  const moves = countingMovements(doc, ledger);
+  const rows = items.map((it) => {
+    let s7 = 0, s21 = 0;
+    for (const m of moves) {
+      if (m.item_id !== it.id || (m.kind !== 'sale' && m.kind !== 'cash_sale') || m.qty_base == null) continue;
+      const age = now - Date.parse(m.at);
+      if (age < 0) continue;
+      if (age <= 7 * DAY_MS) s7 += m.qty_base;
+      if (age <= 21 * DAY_MS) s21 += m.qty_base;
+    }
+    const daysKnown = Math.max(1, Math.min(21, Math.ceil((now - (Date.parse(it.created_at) || now)) / DAY_MS)));
+    // recent pace if it sold this week, else the 3-week pace
+    const perDay = s7 > 0 ? s7 / Math.min(7, daysKnown) : s21 / daysKnown;
+    const on = Math.max(0, it.on_hand_base);
+    const cover = perDay > 0 ? on / perDay : null;
+    const sell = it.sell_price > 0 ? it.sell_price : null, buy = it.buy_price > 0 ? it.buy_price : null;
+    return { it, s7, s21, perDay, on, cover, sell, buy, value: buy ? unitsOf(on, it) * buy : 0 };
+  });
+  const view = (r) => ({ item_id: r.it.id, name: r.it.name });
+  const qty = (base, it) => ({ en: displayQty(base, it, 'en'), hi: displayQty(base, it, 'hi') });
+  // top sellers by money (units × sell price), by units when no price
+  const topBy = (key) => rows.filter((r) => r[key] > 0)
+    .map((r) => Object.assign(view(r), { sold_base: r[key], sold_display: qty(r[key], r.it).en, sold_display_hi: qty(r[key], r.it).hi, revenue: r.sell ? inr(unitsOf(r[key], r.it) * r.sell) : null }))
+    .sort((a, b) => (b.revenue || 0) - (a.revenue || 0) || b.sold_base - a.sold_base).slice(0, REPORT.top);
+  const cover = rows.filter((r) => r.perDay > 0).map((r) => Object.assign(view(r), {
+    per_day_base: Math.round(r.perDay), per_day_display: qty(Math.round(r.perDay), r.it).en, on_hand_display: qty(r.on, r.it).en, on_hand_display_hi: qty(r.on, r.it).hi,
+    days_of_cover: Math.round(r.cover * 10) / 10, runs_out_days: Math.floor(r.cover)
+  })).sort((a, b) => a.days_of_cover - b.days_of_cover);
+  const reorder = rows.filter((r) => r.perDay > 0).map((r) => {
+    const need = r.perDay * (REPORT.leadDays + REPORT.safetyDays) - r.on;
+    if (need <= 0) return null;
+    const q = roundUp(need, stepOf(r.it));
+    return Object.assign(view(r), { qty_base: q, qty_display: qty(q, r.it).en, qty_display_hi: qty(q, r.it).hi, cost: r.buy ? inr(unitsOf(q, r.it) * r.buy) : null, runs_out_days: Math.floor(r.cover) });
+  }).filter(Boolean).sort((a, b) => a.runs_out_days - b.runs_out_days);
+  const dead = rows.filter((r) => r.on > 0 && r.s21 === 0).map((r) => Object.assign(view(r), { on_hand_display: qty(r.on, r.it).en, on_hand_display_hi: qty(r.on, r.it).hi, value_locked: inr(r.value) }))
+    .filter((d) => d.value_locked > 0).sort((a, b) => b.value_locked - a.value_locked);
+  const slow = rows.filter((r) => r.perDay > 0 && r.cover > REPORT.slowCoverDays).map((r) => Object.assign(view(r), { days_of_cover: Math.round(r.cover), value_locked: inr(r.value) }))
+    .sort((a, b) => b.days_of_cover - a.days_of_cover);
+  const margins = rows.filter((r) => r.buy && r.sell).map((r) => Object.assign(view(r), {
+    buy_price: r.buy, sell_price: r.sell, margin_pct: Math.round(((r.sell - r.buy) / r.sell) * 100), profit_21d: inr(unitsOf(r.s21, r.it) * (r.sell - r.buy))
+  })).sort((a, b) => b.profit_21d - a.profit_21d);
+  const total = inr(rows.reduce((a, r) => a + r.value, 0));
+
+  const names = (list) => list.slice(0, 3).map((x) => x.name).join(', ');
+  const lines = [];
+  if (topBy('s7').length) { const t = topBy('s7'); lines.push({ type: 'top', hi: `इस हफ़्ते सबसे ज़्यादा बिका: ${names(t)}।`, en: `Best sellers this week: ${names(t)}.`, numbers: t.slice(0, 3).map((x) => x.revenue) }); }
+  for (const o of reorder.filter((x) => x.runs_out_days <= REPORT.leadDays).slice(0, 3)) {
+    lines.push({ type: 'runs_out', item_id: o.item_id, hi: `${o.name} लगभग ${o.runs_out_days} दिन में खत्म होगा — ${o.qty_display_hi} मँगवाएँ।`, en: `${o.name} will run out in about ${o.runs_out_days} days — order ${o.qty_display}.`, numbers: { runs_out_days: o.runs_out_days, qty_base: o.qty_base } });
+  }
+  if (dead.length) lines.push({ type: 'dead', hi: `${names(dead)} 3 हफ़्ते से नहीं बिका — ₹${dead.reduce((a, d) => a + d.value_locked, 0)} का माल पड़ा है।`, en: `${names(dead)} did not sell in 3 weeks — ₹${dead.reduce((a, d) => a + d.value_locked, 0)} of stock is sitting.`, numbers: { value_locked: dead.reduce((a, d) => a + d.value_locked, 0) } });
+  if (slow.length) lines.push({ type: 'slow', hi: `${names(slow)} धीरे बिक रहा है — कम मँगवाएँ।`, en: `${names(slow)} sells slowly — order less.`, numbers: slow.slice(0, 3).map((x) => x.days_of_cover) });
+  const best = margins[0];
+  if (best) lines.push({ type: 'margin', hi: `सबसे ज़्यादा मुनाफ़ा ${best.name} पर: 3 हफ़्ते में ₹${best.profit_21d} (${best.margin_pct}%)।`, en: `Most profit from ${best.name}: ₹${best.profit_21d} in 3 weeks (${best.margin_pct}%).`, numbers: { profit_21d: best.profit_21d, margin_pct: best.margin_pct } });
+  lines.push({ type: 'value', hi: `कुल स्टॉक ₹${total} का है।`, en: `Total stock is worth ₹${total}.`, numbers: { total_value: total } });
+  const out1 = reorder.find((x) => x.runs_out_days <= REPORT.leadDays);
+  const summary_hi = `स्टॉक ₹${total} का।` + (topBy('s7').length ? ` सबसे ज़्यादा बिक रहा: ${names(topBy('s7'))}।` : '') + (out1 ? ` ${out1.name} ${out1.runs_out_days} दिन में खत्म — ${out1.qty_display_hi} मँगवाएँ।` : '');
+  const summary_en = `Stock worth ₹${total}.` + (topBy('s7').length ? ` Selling most: ${names(topBy('s7'))}.` : '') + (out1 ? ` ${out1.name} runs out in ${out1.runs_out_days} days — order ${out1.qty_display}.` : '');
+  return { total_value: total, top_7d: topBy('s7'), top_21d: topBy('s21'), cover, reorder, slow, dead, margins, lines, summary_hi, summary_en };
+}
+
+// Demo stock for a finale / first look: 15 common items, 21 days of supplier deliveries and daily cash
+// sales (IST dates), deterministic. Patterns: doodh/ande/maggi sell fast; haldi is dead and besan slow;
+// tel and chai patti are below their alert level; bread runs out in about 2 days. Never touches the ledger.
+const DEMO_ITEMS = [
+  // name, names, kind, display, pack_base, buy, sell, per-day sales (display units), min (display units), on hand now
+  ['cheeni', ['sugar', 'चीनी'], 'weight', 'kg', null, 40, 45, 3, 10, 22],
+  ['atta', ['aata', 'आटा'], 'weight', 'kg', null, 32, 36, 4, 15, 40],
+  ['chawal', ['rice', 'चावल'], 'weight', 'kg', null, 50, 58, 2.5, 10, 30],
+  ['toor dal', ['arhar dal', 'तूर दाल'], 'weight', 'kg', null, 120, 140, 1, 5, 12],
+  ['tel', ['oil', 'तेल'], 'volume', 'l', null, 140, 160, 1, 10, 6],
+  ['chai patti (250 g)', ['chai patti', 'tea', 'चाय पत्ती'], 'count', 'packet', null, 110, 130, 1.5, 10, 6],
+  ['maggi', ['मैगी', 'noodles'], 'count', 'packet', null, 12, 14, 25, 24, 140],
+  ['parle-g', ['parle g', 'biscuit', 'पारले-जी'], 'count', 'packet', null, 9, 10, 6, 20, 60],
+  ['namak', ['salt', 'नमक'], 'count', 'packet', null, 20, 25, 1, 5, 14],
+  ['sabun', ['soap', 'साबुन'], 'count', 'pc', null, 30, 36, 1.2, 6, 20],
+  ['doodh', ['milk', 'दूध'], 'count', 'packet', null, 27, 30, 20, 20, 60],
+  ['besan', ['बेसन'], 'weight', 'kg', null, 80, 95, 0.2, 2, 9],
+  ['haldi', ['turmeric', 'हल्दी'], 'count', 'packet', null, 25, 30, 0, 3, 18],
+  ['ande', ['eggs', 'anda', 'अंडे'], 'count', 'pc', null, 6, 7, 45, 60, 200],
+  ['bread', ['ब्रेड', 'pav'], 'count', 'packet', null, 35, 40, 5, 10, 10]
+];
+const DEMO_PREFIX = 'demo-';
+function buildDemoStock(now = Date.now()) {
+  const day0 = now - 21 * DAY_MS;
+  const istAt = (dayIndex, hour) => { const d = new Date(day0 + dayIndex * DAY_MS + IST_MS); d.setUTCHours(hour, 0, 0, 0); return new Date(d.getTime() - IST_MS).toISOString(); };
+  const items = [], movements = [];
+  DEMO_ITEMS.forEach(([name, alias, kind, display, packBase, buy, sell, perDay, min, onHand], k) => {
+    const base = (u) => Math.round(kind === 'weight' || kind === 'volume' ? u * 1000 : u);
+    const id = 's_demo' + String(k).padStart(2, '0');
+    items.push({ id, client_id: DEMO_PREFIX + id, name, names: names(alias, name), group: groupOf(name) || alias.map(groupOf).find(Boolean) || null, unit_kind: kind, display_unit: display,
+      pack_base: packBase, packs: {}, min_base: base(min), buy_price: buy, sell_price: sell, price_per: display, archived: false, created_at: istAt(0, 8) });
+    // daily sales with a weekly rhythm (busier at the weekend), never more than one decimal of a unit
+    let sold = 0;
+    const sales = [];
+    for (let d = 1; d <= 21; d++) {
+      if (!perDay) break;
+      const wobble = [1, 0.8, 1.1, 0.9, 1.2, 1.4, 0.6][d % 7];
+      const q = base(Math.max(kind === 'count' ? 1 : 0.1, Math.round(perDay * wobble * 10) / 10));
+      if (perDay < 1 && d % Math.round(1 / perDay) !== 0) continue;   // slow items: now and then
+      const qty = kind === 'count' ? Math.max(1, Math.round(q)) : q;
+      sales.push({ d, qty }); sold += qty;
+    }
+    // deliveries: a first stock-in, then weekly top-ups for the busy items, the last one sized so that
+    // today's on-hand is exactly what the story needs
+    const deliveries = perDay >= 5 ? [0, 7, 14] : [0];
+    const target = base(onHand);
+    const first = deliveries.length > 1 ? Math.round((sold + target) / deliveries.length) : sold + target;
+    deliveries.forEach((d, j) => {
+      const last = j === deliveries.length - 1;
+      const q = last ? sold + target - first * (deliveries.length - 1) : first;
+      movements.push({ id: 'm_' + id + '_in' + j, client_id: DEMO_PREFIX + id + '-in' + j, item_id: id, kind: 'stock_in', qty_base: q, entry_id: null, price_per_unit: buy, unit_spoken: display, source: 'card', transcript: '', at: istAt(d, 9) });
+    });
+    for (const sl of sales) movements.push({ id: 'm_' + id + '_s' + sl.d, client_id: DEMO_PREFIX + id + '-s' + sl.d, item_id: id, kind: 'cash_sale', qty_base: sl.qty, entry_id: null, price_per_unit: sell, unit_spoken: display, source: 'card', transcript: '', at: istAt(sl.d - 1, 11 + (sl.d % 8)) });
+  });
+  return { items, movements };
+}
+
+// ---------------------------------------------------------------------------------------------
 // 5. Import: CSV (Excel "Save as CSV"), text lines, photo (Sarvam Document AI). Preview only.
 // ---------------------------------------------------------------------------------------------
 function parseCsv(text) {
@@ -666,6 +799,7 @@ const MSG = {
   khata_required: ['स्टॉक के लिए इस फ़ोन का अपना खाता चाहिए। ऐप दोबारा खोलें।', 'Stock needs this phone\'s own khata. Please reopen the app.'],
   not_found: ['यह चीज़ नहीं मिली।', 'Not found.'],
   ai_budget_exceeded: ['आज की AI सीमा पूरी हो गई। फ़ोटो की जगह CSV भेजें या बोलकर लिखवाएँ।', 'Today\'s AI limit is used up. Send a CSV or speak the items instead of a photo.'],
+  stock_exists: ['स्टॉक में पहले से आपकी चीज़ें हैं। डेमो से बदलना हो तो "बदल दें" चुनें।', 'Stock already has your items. Choose "replace" to load the demo instead.'],
   server_error: ['कुछ गड़बड़ हो गई। दोबारा कोशिश करें।', 'Something went wrong. Please try again.']
 };
 class HttpError extends Error { constructor(status, code, extra) { super(code); this.status = status; this.code = code; this.extra = extra; } }
@@ -799,6 +933,8 @@ function createStockRoutes({ store, env = process.env, fetch: doFetch, now: cloc
   const plusIds = new Set(String(env.PLUS_DEMO_KHATAS || '').split(',').map((s) => s.trim()).filter(Boolean));
   const photoOn = String(env.STOCK_PHOTO || '').toLowerCase() === 'sarvam' && !!env.SARVAM_API_KEY;
   const planOf = (id) => (plusIds.has(id) ? 'plus' : 'free');
+  // finale: insights for every shop unless PLUS_GATE=on (then Plus only, 402 for the rest)
+  const plusGate = String(env.PLUS_GATE || 'off').toLowerCase() === 'on';
   const chains = new Map();
 
   // one stock change at a time per khata; a version conflict (another instance) reloads and retries once
@@ -1027,10 +1163,30 @@ function createStockRoutes({ store, env = process.env, fetch: doFetch, now: cloc
     }
 
     if (p === '/api/stock/insights' && m === 'GET') {
-      const insights = computeInsights(await load(ctx.khataId), ctx.ledger, now);
+      const doc = await load(ctx.khataId);
+      const insights = computeInsights(doc, ctx.ledger, now);
       // the plan comes from the server's own list (env / entitlements), never from the request
-      if (planOf(ctx.khataId) !== 'plus') return fail(res, 402, 'plus_required', { preview: insights[0] || null, total: insights.length, plan: 'free' });
-      return send(res, 200, { insights, plan: 'plus' });
+      if (plusGate && planOf(ctx.khataId) !== 'plus') return fail(res, 402, 'plus_required', { preview: insights[0] || null, total: insights.length, plan: 'free' });
+      return send(res, 200, { insights, report: computeReport(doc, ctx.ledger, now), plan: planOf(ctx.khataId) });
+    }
+
+    // demo stock (finale): turn stock on and load 15 items with 3 weeks of history; ledger untouched
+    if (p === '/api/stock/demo' && m === 'POST') {
+      const b = await readJson(req);
+      if (b.confirm !== 'yes') bad(400, 'confirm_required');
+      const r = await mutate(ctx, (doc) => {
+        doc = doc || newDoc(now);
+        const live = doc.items.filter((i) => !i.archived);
+        const isDemo = live.length > 0 && live.every((i) => String(i.client_id || '').startsWith(DEMO_PREFIX));
+        if (isDemo && b.replace !== true) return { result: { status: 200, doc, duplicate: true } };
+        if (live.length && !isDemo && b.replace !== true) bad(409, 'stock_exists');
+        const demo = buildDemoStock(now);
+        doc.settings.enabled = true; doc.settings.paused_at = null;
+        if (!doc.settings.enabled_at || Date.parse(doc.settings.enabled_at) > Date.parse(demo.items[0].created_at)) doc.settings.enabled_at = demo.items[0].created_at;
+        doc.items = demo.items; doc.movements = demo.movements; doc.rollup = { before: null, items: {} };
+        return { doc, result: { status: 201, doc } };
+      });
+      return send(res, r.status, Object.assign({ stock: view(r.doc) }, r.duplicate ? { duplicate: true } : {}));
     }
 
     bad(404, 'not_found');
@@ -1067,6 +1223,6 @@ function createStockRoutes({ store, env = process.env, fetch: doFetch, now: cloc
 module.exports = {
   createStockRoutes, storeFromEnv, jsonStockStore, supabaseStockStore, checkStockDoc,
   lookupUnit, toBase, displayQty, matchItem, groupOf, ITEM_GROUPS,
-  computeItems, stockView, reorderList, reorderText, computeInsights, FESTIVALS,
+  computeItems, stockView, reorderList, reorderText, computeInsights, computeReport, buildDemoStock, FESTIVALS,
   parseCsv, rowsFromCsv, parseLine, previewRows, readPhotoSarvam, linesOfText, MSG
 };

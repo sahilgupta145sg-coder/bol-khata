@@ -75,6 +75,11 @@
       remind_all_btn: 'सबको याद दिलाओ', remind_all_head: '{n} ग्राहकों का {due} बाकी है — एक-एक करके भेजें', remind_all_send: '📲 भेजें ➜', remind_all_skip: 'छोड़ें',
       remind_all_stop: 'बस, रोक दो', remind_all_done: 'हो गया — {n} ग्राहकों को याद दिलाया।', remind_all_none: 'किसी का कोई बाकी नहीं।',
       cash_sale_line: '{amount} का सामान — नकद', plan_sale_cash: 'सामान {total} · पूरा नकद', plan_old_due_same: 'पुराना बाकी वही {due}',
+      stock_demo: 'डेमो स्टॉक जोड़ें', stock_demo_confirm: 'डेमो स्टॉक जोड़ें? (खाता नहीं बदलेगा)', stock_demo_replace: 'पुराना स्टॉक बदलें?', stock_demo_done: 'डेमो स्टॉक जुड़ गया।',
+      plus_benefits: ['स्टॉक की समझ', 'हर वाक्य पर AI', 'कई फ़ोन पर एक खाता', 'क्लाउड बैकअप'], plus_price: '₹49/महीना', plus_on_btn: 'Plus चालू करें (डेमो)',
+      plus_demo_note: 'डेमो: कोई पैसा नहीं लिया जाएगा।', plus_on_toast: 'Plus चालू — डेमो के लिए मुफ़्त', plus_locked_say: 'यह Plus में है।',
+      ins_title: 'स्टॉक की समझ', ins_top: 'सबसे ज़्यादा बिकने वाले', ins_soon: 'जल्दी ख़त्म होंगे', ins_days: '{n} दिन में', ins_dead: 'पड़ा हुआ माल', ins_locked: 'फँसा',
+      ins_reorder: 'मँगवाने की सूची', ins_send_supplier: 'सप्लायर को भेजें', ins_value: 'कुल स्टॉक की कीमत', ins_none: 'अभी स्टॉक की समझ के लिए बिक्री कम है।',
       stock_last_in: 'आया {date}', stock_last_sale: 'बिका {date}',
       plan_total: 'कुल {amount}', plan_paid: '{amount} मिले', plan_credit: '{amount} उधार', plan_edit: 'एंट्री बदलें', plan_delete: 'एंट्री हटाएँ',
       plan_new_customer: 'नया ग्राहक', plan_customer_update: 'ग्राहक बदलें', plan_stock_out: 'माल गया', plan_threshold: 'कम होने की सीमा',
@@ -175,6 +180,11 @@
       remind_all_btn: 'Remind everyone', remind_all_head: '{n} customers owe {due} — send one by one', remind_all_send: '📲 Send ➜', remind_all_skip: 'Skip',
       remind_all_stop: 'Stop here', remind_all_done: 'Done — reminded {n} customers.', remind_all_none: 'Nobody owes anything.',
       cash_sale_line: '{amount} goods — paid cash', plan_sale_cash: 'Goods {total} · paid fully in cash', plan_old_due_same: 'old balance stays {due}',
+      stock_demo: 'Add demo stock', stock_demo_confirm: 'Add demo stock? (the khata does not change)', stock_demo_replace: 'Replace the current stock?', stock_demo_done: 'Demo stock added.',
+      plus_benefits: ['Stock insights', 'AI on every sentence', 'One khata on many phones', 'Cloud backup'], plus_price: '₹49/month', plus_on_btn: 'Turn on Plus (demo)',
+      plus_demo_note: 'Demo: no money will be taken.', plus_on_toast: 'Plus on — free for the demo', plus_locked_say: 'This is part of Plus.',
+      ins_title: 'Stock insights', ins_top: 'Top sellers', ins_soon: 'Running out soon', ins_days: 'in {n} days', ins_dead: 'Idle stock', ins_locked: 'locked',
+      ins_reorder: 'Order list', ins_send_supplier: 'Send to supplier', ins_value: 'Total stock value', ins_none: 'Not enough sales yet for stock insights.',
       stock_last_in: 'in {date}', stock_last_sale: 'sold {date}',
       plan_total: 'total {amount}', plan_paid: '{amount} paid', plan_credit: '{amount} credit', plan_edit: 'Change entry', plan_delete: 'Remove entry',
       plan_new_customer: 'New customer', plan_customer_update: 'Update customer', plan_stock_out: 'Stock out', plan_threshold: 'Low-stock level',
@@ -881,6 +891,7 @@
     }
     if (opts.auto) return;
     app.ctx = null;
+    if (app.config.stock && app.stock && app.stock.enabled && STOCK_REPORT_RE.test(text)) return showInsightsByVoice();
     // ADR 005: with AI on, the shop assistant reads every sentence first; rules only as the fallback
     if (useAssistant()) {
       const plan = await askAssistant(text, blob);
@@ -1875,7 +1886,10 @@
     renderStockTab();
     if (app.tab === 'home') renderHome();
     else if (app.tab === 'customers') app.detailId ? renderDetail(app.detailId) : renderCustomers();
-    else if (app.tab === 'stock') { $('#view').innerHTML = stockViewHtml(); loadStock().then(() => { if (app.tab === 'stock') $('#view').innerHTML = stockViewHtml(); }); }
+    else if (app.tab === 'stock') {
+      $('#view').innerHTML = stockViewHtml();
+      Promise.all([loadStock(), loadInsights()]).then(() => { if (app.tab === 'stock') $('#view').innerHTML = stockViewHtml(); });
+    }
     else renderSettings();
   }
 
@@ -2229,6 +2243,29 @@
         if (!v.ok) return toast(v.message);
         try { app.stock = await post('/api/stock/settings', { distributor: { name: '', phone: v.phone } }, 'PUT'); toast('✅ ' + t('saved')); } catch (err) { toast(errMsg(err)); }
         return;
+      }
+      case 'plus-demo': {
+        try { localStorage.setItem('bk_plus_demo', '1'); } catch (err) { /* private mode: unlock for this visit only */ }
+        app.plusDemo = true;
+        toast('🎉 ' + t('plus_on_toast'));
+        const slot = $('#insightsSlot');
+        if (slot) slot.innerHTML = insightsHtml(app.insights || await loadInsights());
+        return;
+      }
+      case 'stock-demo': {
+        // demo items with 3 weeks of history; if the shop has items, a second question before replacing
+        const replace = b.dataset.replace === '1';
+        if (!confirmInline(b, replace ? t('stock_demo_replace') : t('stock_demo_confirm'))) return;
+        try {
+          const res = await post('/api/stock/demo', { confirm: 'yes', replace });
+          if (res && res.stock) app.stock = res.stock;
+          await loadStock(); app.insights = null;
+          toast('✅ ' + t('stock_demo_done'));
+          return renderSettings();
+        } catch (err) {
+          if (err.status === 409) { b.dataset.replace = '1'; b.dataset.armed = ''; b.textContent = '⚠️ ' + t('stock_demo_replace'); b.classList.add('no'); b.dataset.armed = '1'; return; }
+          return toast(errMsg(err));
+        }
       }
       case 'stock-export': {
         try {
@@ -2652,14 +2689,18 @@
   }
   function renderStockReorder() {
     const st = app.stock || { reorder: [] };
-    if (!st.reorder || !st.reorder.length) return showInfo(t('stock_nothing_low'));
-    const text = (st.reorder_text && (uiLang() === 'en' ? st.reorder_text.en : st.reorder_text.hi)) || '';
+    // the stock view's own order list, else the one from insights (same server numbers)
+    const insList = (fromReport(app.insights) || {}).reorder || [];
+    const list = st.reorder && st.reorder.length ? st.reorder : insList;
+    if (!list.length) return showInfo(t('stock_nothing_low'));
+    const text = (st.reorder && st.reorder.length ? (st.reorder_text && (uiLang() === 'en' ? st.reorder_text.en : st.reorder_text.hi)) : '')
+      || supplierText(list.map((r) => ({ name: r.name, qty: null, unit: '', _d: pick(r, 'qty_display') })).map((r) => ({ name: r._d ? r.name + ' - ' + r._d : r.name })));
     const d = st.settings && st.settings.distributor;
     const href = waAny(d && d.phone, text);
     app.ctx = null;
     renderStage(`<div class="card wa"><div class="kicker">📦 ${t('stock_reorder')}</div><div class="wa-bubble">${esc(text).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>
       <a class="btn wa-btn" href="${esc(href)}" target="_blank" rel="noopener" data-wa="1">${t('wa_send')}</a></div>`);
-    return speak(t('stock_reorder_say', { n: st.reorder.length }));
+    return speak(t('stock_reorder_say', { n: list.length }));
   }
   async function saveStock(ctx) {
     app.ctx = null;
@@ -2687,10 +2728,81 @@
       speakAlerts(alerts);
     } catch (e) { sayAndShowError(errMsg(e)); }
   }
+  // Stock insights (open to every shop): top sellers, running out, idle stock, order list, value.
+  // Every number shown comes from GET /api/stock/insights (or the stock view); nothing is computed here.
+  async function loadInsights() {
+    try { app.insights = await api('/api/stock/insights'); }
+    catch (e) { app.insights = e && e.body && (e.body.preview || e.body.insights) ? e.body : null; }
+    return app.insights;
+  }
+  const L = (o) => (o == null ? '' : typeof o === 'string' ? o : (o[uiLang()] || (uiLang() === 'en' ? o.en : o.hi) || o.en || o.hi || ''));
+  const pick = (r, key) => (uiLang() === 'en' ? r[key] : (r[key + '_hi'] || r[key]));
+  // DEMO paywall (Sahil, finale): insights sit behind a pretend "Plus". No payment of any kind: one tap
+  // unlocks on this phone (bk_plus_demo, cleared with every other bk_* key on sign-out / start fresh).
+  const plusOn = () => { if (app.plusDemo) return true; try { return localStorage.getItem('bk_plus_demo') === '1'; } catch (e) { return false; } };
+  function paywallHtml(ins) {
+    const preview = ins ? insightsBody(ins, true) : `<div class="ins-row"><b>████</b><span>██</span></div><div class="ins-row"><b>██████</b><span>███</span></div>`;
+    return `<div class="card insights paywall" id="insightsCard"><div class="kicker">📊 ${t('ins_title')} · Bol-Khata Plus</div>
+      <div class="pw-preview" aria-hidden="true">${preview}</div>
+      <ul class="pw-list">${t('plus_benefits').map((x) => `<li>✓ ${esc(x)}</li>`).join('')}</ul>
+      <div class="pw-price">${t('plus_price')}</div>
+      <button class="btn yes wide" data-act="plus-demo">✨ ${t('plus_on_btn')}</button>
+      <div class="note pw-note">${t('plus_demo_note')}</div></div>`;
+  }
+  function insightsHtml(ins) {
+    if (!plusOn()) return paywallHtml(ins);
+    if (!ins) return '';
+    return `<div class="card insights" id="insightsCard"><div class="kicker">📊 ${t('ins_title')}</div>${insightsBody(ins)}</div>`;
+  }
+  // server shape: { insights, plan, report: { total_value, top_7d, top_21d, cover, reorder, slow, dead, margins, lines, summary_hi, summary_en } }
+  function fromReport(ins) {
+    const r = ins && ins.report;
+    if (!r) return ins;
+    return {
+      summary: { hi: r.summary_hi, en: r.summary_en },
+      top_sellers: (r.top_7d && r.top_7d.length ? r.top_7d : r.top_21d || []),
+      runs_out: (r.cover || []).filter((x) => x.runs_out_days != null && x.runs_out_days <= 7),
+      dead: (r.dead || []).concat((r.slow || []).filter((x) => x.value_locked > 0)),
+      reorder: r.reorder || [], stock_value: r.total_value, reorder_text: ins.reorder_text
+    };
+  }
+  function insightsBody(ins, preview) {
+    ins = fromReport(ins);
+    const st = app.stock || {};
+    const sum = L(ins.summary) || L(ins.summary_text);
+    const top = ins.top_sellers || ins.top || [];
+    const soon = ins.runs_out || ins.running_out || ins.low_soon || [];
+    const dead = ins.dead || ins.dead_stock || ins.slow || [];
+    const reorder = ins.reorder || st.reorder || [];
+    const lines = Array.isArray(ins.insights) ? ins.insights : [];
+    const rowsOf = (list, fmt) => list.map((r) => `<div class="ins-row">${r.text ? esc(L(r.text)) : fmt(r)}</div>`).join('');
+    const sec = (icon, title, body) => (body ? `<div class="ins-sec"><div class="ins-title">${icon} ${esc(title)}</div>${body}</div>` : '');
+    const value = ins.stock_value != null ? (typeof ins.stock_value === 'object' ? ins.stock_value.value : ins.stock_value) : null;
+    return `${sum ? `<div class="msg">${esc(sum)}</div>` : ''}
+      ${sec('🔥', t('ins_top'), rowsOf(top.slice(0, 5), (r) => `<b>${esc(r.name)}</b><span>${esc(pick(r, 'sold_display') || pick(r, 'qty_display') || '')}${r.revenue ? ' · ' + rupees(r.revenue) : ''}</span>`))}
+      ${sec('⚠️', t('ins_soon'), rowsOf(soon.slice(0, 5), (r) => `<b>${esc(r.name)}</b><span class="due">${esc((r.runs_out_days != null ? t('ins_days', { n: r.runs_out_days }) : r.days != null ? t('ins_days', { n: r.days }) : '') || pick(r, 'on_hand_display') || '')}</span>`))}
+      ${sec('💤', t('ins_dead'), rowsOf(dead.slice(0, 5), (r) => `<b>${esc(r.name)}</b><span>${(r.value_locked != null ? r.value_locked : r.value) != null ? rupees(r.value_locked != null ? r.value_locked : r.value) + ' ' + t('ins_locked') : esc(pick(r, 'on_hand_display') || '')}</span>`))}
+      ${sec('🛒', t('ins_reorder'), reorder.length ? rowsOf(reorder.slice(0, 8), (r) => `<b>${esc(r.name)}</b><span>${esc(pick(r, 'qty_display') || '')}</span>`) + (preview ? '' : `<div class="actions"><button class="btn wa-btn wide" data-act="stock-reorder">📲 ${t('ins_send_supplier')}</button></div>`) : '')}
+      ${lines.length && !top.length && !soon.length && !dead.length ? lines.map((x) => `<div class="ins-row">${esc(L(x.text || x))}</div>`).join('') : ''}
+      ${value != null ? `<div class="ins-value">${t('ins_value')}: <b>${rupees(value)}</b></div>` : ''}`;
+  }
+  // "stock ka hisaab batao": open the Stock tab with the insights and say the one-line summary
+  async function showInsightsByVoice() {
+    app.tab = 'stock'; app.detailId = null; $('#view').innerHTML = ''; render();
+    const ins = await loadInsights();
+    const st = $('#insightsSlot'); if (st) st.innerHTML = insightsHtml(ins);
+    if (!plusOn()) return speak(t('plus_locked_say'));
+    const v = fromReport(ins);
+    const sum = v && (L(v.summary) || L(v.summary_text));
+    await speak(sum || t('ins_none'));
+  }
+  const STOCK_REPORT_RE = /(stock|स्टॉक|maal|माल).*(hisaab|hisab|हिसाब|samajh|समझ|insight|report|रिपोर्ट|kaisa|कैसा)|stock insights?/i;
+
   function stockViewHtml() {
     const st = app.stock || { items: [] };
     const items = (st.items || []).filter((i) => !i.archived);
     return `<h2>${t('tab_stock')}</h2>
+      <div id="insightsSlot">${insightsHtml(app.insights)}</div>
       ${st.paused ? `<div class="keyless-note">⏸ ${t('stock_paused_note')}</div>` : ''}
       <div class="list" id="slist">${items.map((i) => `<div class="row"><div class="avatar">📦</div>
         <div class="main"><div class="title">${esc(i.name)}${i.low ? ` <span class="badge red">${t('stock_low')}</span>` : ''}</div>
@@ -2708,6 +2820,7 @@
       <label class="receipts-row"><input type="checkbox" id="stockAlerts" ${s.speak_alerts !== false ? 'checked' : ''}><span>${t('stock_alerts')}</span></label>
       <div class="form" style="box-shadow:none;padding:0;background:none"><label>${t('stock_distributor')}</label>
         <div class="typebox" style="margin:0"><input id="stockDist" inputmode="tel" value="${esc((d.phone || '').replace(/^\+91/, ''))}" placeholder="98xxxxxxxx"><button class="btn small primary" data-act="stock-dist" type="button">${t('save')}</button></div></div>
+      <div class="actions"><button class="btn ghost" data-act="stock-demo">📦 ${t('stock_demo')}</button></div>
       <div class="actions two"><button class="btn ghost" data-act="stock-export">⬇️ ${t('stock_export')}</button><button class="btn danger-btn" data-act="stock-reset">${t('stock_reset')}</button></div>` : ''}</div>`;
   }
   function bindStockSettings() {

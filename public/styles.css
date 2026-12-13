@@ -303,3 +303,18 @@ main > h2 { margin: 0 4px 12px; color: #f4f1e8; font-size: 26px; }
 /* cash sale: goods paid on the spot (not in the balance) */
 .amt.muted { color: var(--muted); font-size: 17px; }
 .khata-row .kcash { grid-column: 2 / 4; font-size: 15px; font-weight: 700; color: #4b5a53; }
+
+/* stock insights card */
+.card.insights { border-color: #cdd3f5; margin-bottom: 12px; }
+.ins-sec { margin-top: 12px; }
+.ins-title { font-weight: 800; font-size: 17px; margin-bottom: 4px; }
+.ins-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; min-height: 48px; padding: 8px 12px; background: #f6f2e8; border-radius: 12px; margin-top: 6px; font-size: 17px; }
+.ins-row b { overflow-wrap: anywhere; }
+.ins-row span { font-weight: 700; white-space: nowrap; }
+.ins-value { margin-top: 12px; font-size: 18px; }
+
+/* demo paywall in front of stock insights (no payment of any kind) */
+.paywall .pw-preview { filter: blur(5px); opacity: .6; pointer-events: none; user-select: none; max-height: 190px; overflow: hidden; }
+.pw-list { list-style: none; padding: 0; margin: 12px 0 6px; font-size: 17px; font-weight: 700; display: grid; gap: 4px; }
+.pw-price { font-family: "Baloo 2", sans-serif; font-size: 28px; font-weight: 800; color: var(--brand); margin: 4px 0 10px; }
+.pw-note { text-align: center; }

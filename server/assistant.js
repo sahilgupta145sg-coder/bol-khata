@@ -198,6 +198,7 @@ function buildSnapshot(input, maxBytes = 6000) {
     oldest_overdue: oldest ? { name: str(oldest.display_name, 40), days: oldest.due_days, amount: oldest.balance } : null,
     today: period(today, today), yesterday: period(yday, yday), last_7_days: period(dayKey(now - 6 * DAY_MS), today)
   };
+  if (input.stockInsights && input.stockInsights.length) snap.facts.stock_insights = input.stockInsights.slice(0, 3).map((l) => str(l, 160));
   if (stock) snap.facts.low_stock = (input.stockItems || []).filter((i) => i.low).map((i) => ({ name: str(i.name, 30), on_hand: String(i.on_hand_display || '').replace(/^≈\s*/, '') }));
   const sup = input.supplier || {};
   if (sup.name || sup.phone) snap.supplier = { name: sup.name || null, phone: !!sup.phone };

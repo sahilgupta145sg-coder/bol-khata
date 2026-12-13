@@ -236,7 +236,8 @@ test('privacy: one khata never sees another khata\'s stock; the shared default k
 });
 
 test('Plus gating: the server decides the plan; free gets 402 with one preview insight', async () => {
-  const s = await start({ env: { PLUS_DEMO_KHATAS: 'someoneelse000000001' } });
+  // PLUS_GATE=on: the Plus path (off by default for the finale, see test/stock-demo.test.js)
+  const s = await start({ env: { PLUS_DEMO_KHATAS: 'someoneelse000000001', PLUS_GATE: 'on' } });
   try {
     await s.call('PUT', '/api/stock/settings', { enabled: true });
     const it = (await s.call('POST', '/api/stock/items', { name: 'Cheeni', unit_kind: 'weight', opening_qty: 3, opening_unit: 'kg', buy_price: 42, sell_price: 45 })).json.item;
@@ -248,7 +249,7 @@ test('Plus gating: the server decides the plan; free gets 402 with one preview i
     assert.ok(r.json.preview && r.json.preview.text_hi, 'one live insight as a preview');
     assert.ok(r.json.total >= 1);
   } finally { await s.close(); }
-  const p = await start({ env: { PLUS_DEMO_KHATAS: `abc, ${K}` } });
+  const p = await start({ env: { PLUS_DEMO_KHATAS: `abc, ${K}`, PLUS_GATE: 'on' } });
   try {
     await p.call('PUT', '/api/stock/settings', { enabled: true });
     const r = await p.call('GET', '/api/stock/insights');
