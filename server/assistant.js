@@ -618,13 +618,13 @@ async function execute(actions, ctx) {
           const res = { customer_id: cidv };
           if (a.credit > 0) {
             const r = await ctx.api('POST', '/api/entries', { client_id: ctx.cid(i), customer_id: cidv, intent: 'credit', amount: a.credit, items: itemsForLedger(a.items),
-              transcript: ctx.utterance, note: a.paid > 0 ? '+ ' + rupees(a.paid) + ' cash' : '', confidence: 0.95 });
+              transcript: ctx.utterance, audio_id: ctx.audio_id || undefined, note: a.paid > 0 ? '+ ' + rupees(a.paid) + ' cash' : '', confidence: 0.95 });
             if (!ok(r)) { results.push(Object.assign({ i }, err(r))); continue; }
             res.entry_id = r.json.entry.id;
             if (cidv) sales.set(cidv, res.entry_id);
           } else if (a.paid > 0 && cidv) {
             // paid in full on the spot: kept in the customer's history as a cash sale, balance unchanged
-            const r = await ctx.api('POST', '/api/entries', { client_id: ctx.cid(i), customer_id: cidv, intent: 'cash_sale', amount: a.paid, items: itemsForLedger(a.items), transcript: ctx.utterance, confidence: 0.95 });
+            const r = await ctx.api('POST', '/api/entries', { client_id: ctx.cid(i), customer_id: cidv, intent: 'cash_sale', amount: a.paid, items: itemsForLedger(a.items), transcript: ctx.utterance, audio_id: ctx.audio_id || undefined, confidence: 0.95 });
             if (!ok(r)) { results.push(Object.assign({ i }, err(r))); continue; }
             res.cash_entry_id = r.json.entry.id;
           }
@@ -637,7 +637,7 @@ async function execute(actions, ctx) {
         }
         case 'ledger.payment': {
           const cidv = await customerId(a.customer, i);
-          const r = await ctx.api('POST', '/api/entries', { client_id: ctx.cid(i), customer_id: cidv, intent: 'payment', amount: a.amount, transcript: ctx.utterance, note: a.mode === 'upi' ? 'UPI' : '', confidence: 0.95 });
+          const r = await ctx.api('POST', '/api/entries', { client_id: ctx.cid(i), customer_id: cidv, intent: 'payment', amount: a.amount, transcript: ctx.utterance, audio_id: ctx.audio_id || undefined, note: a.mode === 'upi' ? 'UPI' : '', confidence: 0.95 });
           results.push(ok(r) ? { i, status: 'done', customer_id: cidv, entry_id: r.json.entry.id } : Object.assign({ i }, err(r)));
           break;
         }

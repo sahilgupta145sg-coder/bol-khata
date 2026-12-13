@@ -883,7 +883,7 @@
     app.ctx = null;
     // ADR 005: with AI on, the shop assistant reads every sentence first; rules only as the fallback
     if (useAssistant()) {
-      const plan = await askAssistant(text);
+      const plan = await askAssistant(text, blob);
       if (plan) { app.failures = 0; return showPlan(plan, text); }
     }
     const cmd = P.parseCommand(text);
@@ -2448,10 +2448,13 @@
   // words), 'confirm' actions wait for one tap here. Rules are the fallback (offline, no AI, timeout 4.5 s).
   // ---------------------------------------------------------------------------
   const useAssistant = () => !!(app.config.understand && navigator.onLine && !app.offline);
-  async function askAssistant(text) {
+  async function askAssistant(text, blob) {
     setLive(text + '  · ' + t('thinking'));
     try {
-      const call = post('/api/assistant', { text, conversation_id: app.conv || null, lang: app.state.shop.language });
+      // the voice clip is kept with every entry the assistant saves (▶ in history); wait at most 1.2 s for it
+      let audioId = null;
+      if (blob && blob.size > 1500) audioId = await Promise.race([uploadAudio(blob), new Promise((r) => setTimeout(() => r(null), 1200))]).catch(() => null);
+      const call = post('/api/assistant', { text, conversation_id: app.conv || null, lang: app.state.shop.language, audio_id: audioId || undefined });
       const res = await Promise.race([call, new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 4500))]);
       setLive(text);
       if (!res || res.fallback === 'rules' || res.fallback) return null;

@@ -924,6 +924,7 @@ async function assistantRoute(req, res) {
   const b = await readJson(req, BODY.ai);
   const text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   if (!text) return fail(res, 400, 'bad_request');
+  req._assistAudio = b.audio_id;   // voice clip kept with every entry this plan saves
   // the phone's conversation id is echoed back; the memory itself is per khata on the server
   const conversationId = typeof b.conversation_id === 'string' && /^[\w-]{1,64}$/.test(b.conversation_id) ? b.conversation_id : 'cv_' + crypto.randomBytes(6).toString('hex');
   if (!app.keys.sarvam || app.assistantProvider !== 'sarvam') return fallbackRules(res, 'no_key');
@@ -990,10 +991,10 @@ async function finishPlan(req, res, { plan, text, lang, ctx, t0, calls, conversa
   }
   const auto = checked.actions.filter((a) => a.status === 'auto');
   const waiting = checked.actions.filter((a) => a.status === 'confirm');
-  const token = waiting.length ? app.assistantPending.put({ khata: slot.key, actions: waiting, text, lang }) : null;
+  const token = waiting.length ? app.assistantPending.put({ khata: slot.key, actions: waiting, text, lang, audio_id: V.audioId(req._assistAudio) }) : null;
   const run = 'run_' + crypto.randomBytes(6).toString('hex');
   const results = await Assistant.execute(auto, {
-    api: apiAs(req), cid: (sfx) => 'as_' + run + '_' + sfx, utterance: text, db: slot.db, customers: ctx.customers, stock: ctx.stock,
+    api: apiAs(req), cid: (sfx) => 'as_' + run + '_' + sfx, utterance: text, audio_id: V.audioId(req._assistAudio), db: slot.db, customers: ctx.customers, stock: ctx.stock,
     shop: slot.db.shop, supplier: ctx.supplier, lang, plan
   });
   const byI = new Map(results.map((r) => [r.i, r]));
@@ -1024,7 +1025,7 @@ async function assistantConfirm(req, res) {
   // a customer chosen by tap must exist in this khata
   for (const a of chosen) if (a.customer && a.customer.id && !ctx.customers.some((c) => c.id === a.customer.id)) return fail(res, 400, 'bad_request', { field: 'customer' });
   const results = await Assistant.execute(chosen, {
-    api: apiAs(req), cid: (sfx) => 'as_' + token.slice(3) + '_' + sfx, utterance: rec.text, db: slot.db, customers: ctx.customers, stock: ctx.stock,
+    api: apiAs(req), cid: (sfx) => 'as_' + token.slice(3) + '_' + sfx, utterance: rec.text, audio_id: V.audioId(rec.audio_id), db: slot.db, customers: ctx.customers, stock: ctx.stock,
     shop: slot.db.shop, supplier: ctx.supplier, lang: rec.lang
   });
   const byI = new Map(results.map((r) => [r.i, r]));
