@@ -2,7 +2,7 @@
 // and F27 (upi://pay link). Zero keys; fresh private khata per test; 360 px wide phone.
 // Screenshots of every changed screen go to docs/ux/after/ (hi + en).
 const { test, expect } = require('@playwright/test');
-const { trackErrors, openDemo, say, state, balance, DEMO } = require('./helpers');
+const { trackErrors, gotoSetup, openDemo, say, state, balance, DEMO } = require('./helpers');
 
 const after = (page, name) => page.screenshot({ path: `docs/ux/after/${name}.png` });
 const afterFull = (page, name) => page.screenshot({ path: `docs/ux/after/${name}-full.png`, fullPage: true });
@@ -66,11 +66,13 @@ for (const lang of ['hi', 'en']) {
   test(`M2/M3 setup: no "needs key" tiles, start button fully on screen at 640 px (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto('/');
-    if (lang === 'en') await page.click('[data-lang="en"]');
-    await expect(page.locator('#setupShop')).toBeVisible();
+    await page.click('[data-ob="skip"]');
+    // the language step: only usable languages, one "more coming soon" line, no key talk
     await expect(page.locator('.sheet .lang:disabled')).toHaveCount(0);
     await expect(page.locator('.sheet')).not.toContainText(/Sarvam/i);
     await expect(page.locator('.sheet .more-langs')).toBeVisible();
+    await page.click(`[data-lang="${lang}"]`);
+    await expect(page.locator('#setupShop')).toBeVisible();
     expect(await tappable(page, '[data-setup="start"]')).toBe('ok');
     // m10: the header language chip follows the tap in the setup sheet
     if (lang === 'en') await expect(page.locator('#langBtn')).toContainText('English');
@@ -79,7 +81,7 @@ for (const lang of ['hi', 'en']) {
 }
 
 test('M4 setup errors are shown inline under the field and stay', async ({ page }) => {
-  await page.goto('/');
+  await gotoSetup(page);
   await page.click('[data-setup="start"]');
   const nameErr = page.locator('#setupShopErr');
   await expect(nameErr).toBeVisible();
@@ -100,8 +102,7 @@ test('M4 setup errors are shown inline under the field and stay', async ({ page 
 });
 
 test('M4 setup inline error in English', async ({ page }) => {
-  await page.goto('/');
-  await page.click('[data-lang="en"]');
+  await gotoSetup(page, { lang: 'en' });
   await page.click('[data-setup="start"]');
   await expect(page.locator('#setupShopErr')).toContainText('shop name');
   await after(page, '360-en-02-setup-need-name');
@@ -123,6 +124,7 @@ for (const lang of ['hi', 'en']) {
 
 test('M5 ?debug=1 still shows the engine details for us', async ({ page }) => {
   await page.goto('/?debug=1');
+  await page.click('[data-ob="skip"]'); await page.click('[data-lang="hi"]');
   await page.click('[data-setup="demo"]');
   await page.click('.tab[data-tab="settings"]');
   await expect(page.locator('#view')).toContainText('WISPR_API_KEY');
@@ -270,7 +272,7 @@ test('m7/m8 customers list in English', async ({ page }) => {
 });
 
 test('m12 a new empty shop shows a friendly empty state', async ({ page }) => {
-  await page.goto('/');
+  await gotoSetup(page);
   await page.fill('#setupShop', 'Raju Store');
   await page.click('[data-setup="start"]'); await page.click('[data-setup="start"]');
   await expect(page.locator('#setupShop')).toBeHidden();

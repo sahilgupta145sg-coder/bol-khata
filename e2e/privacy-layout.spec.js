@@ -1,11 +1,11 @@
 // Every browser has its own private khata; the layout never hides the totals.
 const { test, expect } = require('@playwright/test');
-const { openDemo, say, state, confirm } = require('./helpers');
+const { gotoSetup, openDemo, say, state, confirm } = require('./helpers');
 
 test('two browsers never see each other\'s khata', async ({ browser }) => {
   const A = await (await browser.newContext()).newPage();
   const B = await (await browser.newContext()).newPage();
-  await A.goto('/');
+  await gotoSetup(A);
   await A.fill('#setupShop', 'Judge A Store');
   await A.click('[data-setup="start"]'); await A.click('[data-setup="start"]');
   await A.waitForTimeout(800);

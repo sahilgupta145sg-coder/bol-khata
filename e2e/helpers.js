@@ -9,11 +9,22 @@ function trackErrors(page) {
   return { errors, expectNoErrors: () => expect(errors, 'uncaught page errors').toEqual([]) };
 }
 
+/** Fresh phone: skip the welcome slides, pick the language. Ends on the next onboarding step
+ *  (the shop setup sheet, or the sign-in choice when auth is on). */
+async function gotoOnboard(page, { lang } = {}) {
+  await page.goto('/');
+  await page.locator('[data-ob="skip"]').click();
+  await page.locator(`[data-lang="${lang || 'hi'}"]`).click();
+}
+/** Fresh phone straight to the "your name / shop name" sheet. */
+async function gotoSetup(page, opts) {
+  await gotoOnboard(page, opts);
+  await expect(page.locator('#setupShop')).toBeVisible();
+}
+
 /** Open the app and start the 8-customer demo shop. lang: 'hi' | 'en' */
 async function openDemo(page, { lang } = {}) {
-  await page.goto('/');
-  await expect(page.locator('#setupShop')).toBeVisible();
-  if (lang) await page.click(`[data-lang="${lang}"]`);
+  await gotoSetup(page, { lang });
   await page.click('[data-setup="demo"]');
   await expect(page.locator('#setupShop')).toBeHidden();
 }
@@ -60,7 +71,7 @@ async function mockSpeech(page, transcripts = []) {
   return { heard, queue };
 }
 
-module.exports = { trackErrors, openDemo, say, state, stage, balance, customer, confirm, mockSpeech };
+module.exports = { trackErrors, gotoOnboard, gotoSetup, openDemo, say, state, stage, balance, customer, confirm, mockSpeech };
 
 /** Save whatever card is showing: tap Save if there is one, else wait for auto-save. */
 async function settle(page) {

@@ -99,7 +99,7 @@ test('start fresh clears the Plus demo unlock', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('bk_plus_demo', '1'));
   await page.click('.tab[data-tab="settings"]');
   await page.click('[data-act="start-fresh"]'); await page.click('[data-act="start-fresh"]');
-  await expect(page.locator('#setupShop')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-ob="skip"]')).toBeVisible({ timeout: 15_000 });
   expect(await page.evaluate(() => localStorage.getItem('bk_plus_demo'))).toBeNull();
 });
 

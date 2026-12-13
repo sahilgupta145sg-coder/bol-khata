@@ -2,7 +2,7 @@
 // Bearer on every /api call, account row and sign-out. The local server has auth off, so the test strips
 // the Bearer before it reaches it (and records that it was sent).
 const { test, expect } = require('@playwright/test');
-const { trackErrors } = require('./helpers');
+const { trackErrors, gotoOnboard, gotoSetup } = require('./helpers');
 
 // the service worker would fetch the page itself, past page.route (which adds the pretend auth host to the CSP)
 test.use({ serviceWorkers: 'block' });
@@ -57,8 +57,7 @@ for (const lang of ['hi', 'en']) {
   test(`first screen offers Google and guest; guest goes to shop setup and the consent is stored (${lang})`, async ({ page }) => {
     const t = trackErrors(page);
     const seen = await fakeAuth(page);
-    await page.goto('/');
-    if (lang === 'en') await page.click('[data-flang="en"]');
+    await gotoOnboard(page, { lang });
     await expect(page.locator('[data-auth="google"]')).toContainText(lang === 'en' ? 'sign in with Google' : 'Google से लॉगिन');
     await expect(page.locator('[data-auth="guest"]')).toContainText(lang === 'en' ? 'without sign-in' : 'बिना लॉगिन');
     await expect(page.locator('.consent')).toContainText(lang === 'en' ? 'India' : 'भारत');
@@ -76,7 +75,7 @@ for (const lang of ['hi', 'en']) {
 
 test('Google round trip: code is exchanged, the address bar is clean, /api/session gets the guest id, then every call carries the token', async ({ page }) => {
   const seen = await fakeAuth(page);
-  await page.goto('/');
+  await gotoOnboard(page);
   const guest = await page.evaluate(() => localStorage.getItem('bk_khata'));
   await page.click('[data-auth="google"]');
   await expect.poll(() => seen.session, { timeout: 15_000 }).not.toBeNull();
@@ -93,7 +92,8 @@ test('Google round trip: code is exchanged, the address bar is clean, /api/sessi
   await expect(page.locator('.account')).toContainText('dukaan@example.com');
   await shot(page, '360-hi-26-settings-account');
   await page.click('[data-act="logout"]');
-  await expect(page.locator('[data-auth="google"]')).toBeVisible({ timeout: 15_000 });
+  // a fresh guest again: the welcome slides come back first
+  await expect(page.locator('[data-ob="skip"]')).toBeVisible({ timeout: 15_000 });
   // the new page is a fresh guest: nothing of the signed-in khata is left on the phone
   const left = await page.evaluate((old) => Object.keys(localStorage).filter((k) => k.startsWith('bk_') && (k === 'bk_session' || k === 'bk_setup_done' || k === 'bk_queue' || k.endsWith(old))), guest);
   expect(left).toEqual([]);
@@ -102,7 +102,7 @@ test('Google round trip: code is exchanged, the address bar is clean, /api/sessi
 
 test('a merge on sign-in is announced', async ({ page }) => {
   await fakeAuth(page, { sessionReply: (b) => ({ khata_id: b.guest_khata, outcome: 'merged', merged: { customers: 1, entries: 3 }, setup_done: true }) });
-  await page.goto('/');
+  await gotoOnboard(page);
   await page.click('[data-auth="google"]');
   await expect(page.locator('#toast')).toContainText('3', { timeout: 15_000 });
 });
@@ -110,7 +110,7 @@ test('a merge on sign-in is announced', async ({ page }) => {
 test('auth off: the old setup sheet with a one-line notice; consent stored on start', async ({ page }) => {
   const seen = { consent: [] };
   await page.route('**/api/consent', async (route) => { seen.consent.push(JSON.parse(route.request().postData() || '{}')); route.fallback(); });
-  await page.goto('/');
+  await gotoSetup(page);
   await expect(page.locator('#setupShop')).toBeVisible();
   await expect(page.locator('.consent-line')).toBeVisible();
   await page.fill('#setupShop', 'Raju Store');
@@ -121,8 +121,7 @@ test('auth off: the old setup sheet with a one-line notice; consent stored on st
 for (const lang of ['hi', 'en']) {
   test(`guest: "start fresh" needs a second tap, then the welcome screen shows and the old khata is gone (${lang})`, async ({ page }) => {
     await fakeAuth(page);
-    await page.goto('/');
-    if (lang === 'en') await page.click('[data-flang="en"]');
+    await gotoOnboard(page, { lang });
     await page.click('[data-auth="guest"]');
     await page.fill('#setupShop', 'Purani Dukaan');
     await page.click('[data-setup="start"]'); await page.click('[data-setup="start"]');
@@ -136,9 +135,10 @@ for (const lang of ['hi', 'en']) {
     await expect(btn).toContainText(lang === 'en' ? 'removed from this phone' : 'इस फ़ोन से यह खाता हट जाएगा');
     await page.screenshot({ path: `docs/ux/after/360-${lang}-26-settings-start-fresh.png`, fullPage: true });
     await btn.click();
-    await expect(page.locator('[data-auth="guest"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-ob="skip"]')).toBeVisible({ timeout: 15_000 });
     expect(await page.evaluate(() => localStorage.getItem('bk_khata'))).not.toBe(old);
     expect(await page.evaluate((o) => Object.keys(localStorage).filter((k) => k.endsWith(o) || k === 'bk_setup_done'), old)).toEqual([]);
+    await page.click('[data-ob="skip"]'); await page.click(`[data-lang="${lang}"]`);
     await page.click('[data-auth="guest"]');
     await expect(page.locator('#setupShop')).toHaveValue('');
   });
@@ -146,7 +146,7 @@ for (const lang of ['hi', 'en']) {
 
 test('signed-in users do not get "start fresh", only log out', async ({ page }) => {
   await fakeAuth(page);
-  await page.goto('/');
+  await gotoOnboard(page);
   await page.click('[data-auth="google"]');
   await expect(page.locator('#mic')).toBeVisible({ timeout: 15_000 });
   await page.click('.tab[data-tab="settings"]');

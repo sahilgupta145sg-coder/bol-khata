@@ -34,6 +34,7 @@ const AI = require('./server/ai.js');
 const Auth = require('./auth.js');
 const Stock = require('./stock.js');
 const Assistant = require('./server/assistant.js');
+const Tools = require('./server/assistant-tools.js');
 const { Readable } = require('stream');
 const aiProviderOf = (k) => (k.anthropic ? 'anthropic' : k.llm ? 'llm' : k.sarvam ? 'sarvam' : null);
 
@@ -614,6 +615,15 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/state' && m === 'GET') return send(res, 200, stateView({ full: true }));
 
+  // a short greeting for the home screen: time of day (IST), the owner's name, one useful fact. No AI.
+  if (p === '/api/greeting' && m === 'GET') {
+    const custs = S().db.customers.map(customerView);
+    const owing = custs.filter((c) => c.balance > 0);
+    const facts = { owing: owing.length, due: owing.reduce((a, c) => a + c.balance, 0) };
+    const ql = String(url.searchParams.get('lang') || '').slice(0, 2);
+    return send(res, 200, greetingFor({ owner: S().db.shop.owner_name || '', facts, lang: V.LANGS.includes(ql) ? ql : V.lang(S().db.shop.language, 'hi') }));
+  }
+
   // older history, one IST month at a time: GET /api/entries?month=YYYY-MM -> slim entries, newest first
   if (p === '/api/entries' && m === 'GET') {
     const month = String(url.searchParams.get('month') || '');
@@ -634,7 +644,9 @@ async function handleApi(req, res, url) {
 
   if (p === '/api/shop' && m === 'POST') {
     const b = await readJson(req);
-    for (const k of ['name', 'upi_id', 'owner_name']) if (typeof b[k] === 'string') S().db.shop[k] = b[k].trim().slice(0, 80);
+    for (const k of ['name', 'upi_id']) if (typeof b[k] === 'string') S().db.shop[k] = b[k].trim().slice(0, 80);
+    // the owner / person at the counter, used to greet them ("Sahil ji")
+    if (typeof b.owner_name === 'string') S().db.shop.owner_name = V.str(b.owner_name, 40);
     if (typeof b.language === 'string') S().db.shop.language = V.lang(b.language, S().db.shop.language || 'hi');
     // the supplier the shop orders from (assistant: "supplier ko order bhejo")
     if (b.supplier && typeof b.supplier === 'object' && !Array.isArray(b.supplier)) {
@@ -655,12 +667,14 @@ async function handleApi(req, res, url) {
   if (p === '/api/reset' && m === 'POST') {
     const b = await readJson(req);
     if (b.confirm !== 'yes') return fail(res, 400, 'bad_request', { reason: 'confirm required' });
-    const shop = { name: V.str(b.name, 80) || 'Meri Dukaan', language: V.lang(b.language, 'hi'), upi_id: V.str(b.upi_id, 80), owner_name: '' };
+    // the owner's name stays with the shop across "start afresh" unless a new one is given
+    const owner = V.str(b.owner_name, 40) || V.str(S().db.shop && S().db.shop.owner_name, 40);
+    const shop = { name: V.str(b.name, 80) || 'Meri Dukaan', language: V.lang(b.language, 'hi'), upi_id: V.str(b.upi_id, 80), owner_name: owner };
     await backupBeforeReset(S());
     const gen = Math.max(Date.now(), (Number(S().db.gen) || 0) + 1);   // a new khata generation: see mergeDocs
     S().db = b.demo ? seedDemo() : { shop, customers: [], entries: [] };
     S().db.gen = gen;
-    if (b.demo) { S().db.shop.language = shop.language; }
+    if (b.demo) { S().db.shop.language = shop.language; S().db.shop.owner_name = owner; }
     await commit();
     A().audio.removeKhata(S().key);   // the old khata's voice clips go with it
     return send(res, 200, stateView());
@@ -892,6 +906,30 @@ async function handleApi(req, res, url) {
 }
 
 // ---------------------------------------------------------------------------
+// Greeting (no AI): greetingFor({ owner, facts: { owing, due }, now, lang }) -> { hi, en, text, lang }
+// ---------------------------------------------------------------------------
+const GREET = {
+  hi: { parts: ['शुभ प्रभात', 'नमस्ते', 'शुभ संध्या', 'नमस्ते'], name: (n) => n + ' जी', due: (n, d) => `आज ${n} ग्राहकों का ₹${d} बाकी आना है।`, none: 'आज किसी का बाकी नहीं है।' },
+  en: { parts: ['Good morning', 'Good afternoon', 'Good evening', 'Hello'], name: (n) => n, due: (n, d) => `${n} customers owe ₹${d} in all.`, none: 'No dues pending today.' },
+  mr: { parts: ['सुप्रभात', 'नमस्कार', 'शुभ संध्याकाळ', 'नमस्कार'], name: (n) => n + ' जी', due: (n, d) => `${n} ग्राहकांकडून ₹${d} येणे बाकी आहे.`, none: 'आज कोणाचीही बाकी नाही.' },
+  ta: { parts: ['காலை வணக்கம்', 'வணக்கம்', 'மாலை வணக்கம்', 'வணக்கம்'], name: (n) => n, due: (n, d) => `${n} வாடிக்கையாளர்களிடம் ₹${d} பாக்கி வர வேண்டும்.`, none: 'இன்று பாக்கி இல்லை.' },
+  bn: { parts: ['সুপ্রভাত', 'নমস্কার', 'শুভ সন্ধ্যা', 'নমস্কার'], name: (n) => n, due: (n, d) => `${n} জন গ্রাহকের কাছে ₹${d} বাকি।`, none: 'আজ কোনো বাকি নেই।' },
+  gu: { parts: ['સુપ્રભાત', 'નમસ્તે', 'શુભ સાંજ', 'નમસ્તે'], name: (n) => n + ' જી', due: (n, d) => `${n} ગ્રાહકો પાસે ₹${d} બાકી છે.`, none: 'આજે કોઈ બાકી નથી.' }
+};
+function greetingFor({ owner, facts, now = Date.now(), lang = 'hi' }) {
+  const h = new Date(now + IST_MS).getUTCHours();
+  const part = h >= 4 && h < 12 ? 0 : h < 17 && h >= 12 ? 1 : h >= 17 && h < 21 ? 2 : 3;
+  const name = String(owner || '').trim().slice(0, 40);
+  const due = Math.round((facts && facts.due) || 0).toLocaleString('en-IN');
+  const say = (L) => {
+    const t = GREET[L] || GREET.hi;
+    return t.parts[part] + (name ? ' ' + t.name(name) : '') + '! ' + (facts && facts.owing > 0 ? t.due(facts.owing, due) : t.none);
+  };
+  const L = GREET[lang] ? lang : 'hi';
+  return { hi: say('hi'), en: say('en'), text: say(L), lang: L };
+}
+
+// ---------------------------------------------------------------------------
 // Shop assistant (ADR 005): POST /api/assistant { text, lang? } and /api/assistant/confirm
 // ---------------------------------------------------------------------------
 // The phone gives up at 4.5 s and then uses its rules. So the whole answer must be back before that,
@@ -915,6 +953,7 @@ async function assistantContext(req) {
   if (stock && stock.enabled && stock.items.length) {
     const ins = await app.inject(req, 'GET', '/api/stock/insights');
     const lines = ins.status === 200 && ins.json && ins.json.report ? ins.json.report.lines : [];
+    stock.report = ins.status === 200 && ins.json ? ins.json.report : null;
     const en = V.lang(slot.db.shop.language, 'hi') === 'en';
     stock.insights = ['top', 'runs_out', 'dead', 'slow', 'value'].map((t) => lines.find((l) => l.type === t)).filter(Boolean).slice(0, 3).map((l) => (en ? l.en : l.hi));
   }
@@ -951,17 +990,19 @@ async function assistantRoute(req, res) {
   let plan = first.plan, calls = first.calls;
   if (first.usage) app.budget.spend(Math.max(0, AI.costInr({ usage: first.usage }, app.rates) - estimateCost('assistant')), req.clientIp);
   // second call (max one): the model asked for a read tool, or it had to answer from a trimmed snapshot
-  const wantsTool = plan.tool && typeof plan.tool === 'object';
+  const wantsTool = plan.tool && typeof plan.tool === 'object' && typeof plan.tool.name === 'string' && !!Tools.TOOLS[plan.tool.name];
   const answers = (plan.actions || []).some((a) => a && a.type === 'answer');
   const left = ASSIST_DEADLINE_MS - (Date.now() - t0);
   if ((wantsTool || (answers && snapshot.trimmed)) && !app.budget.over(req.clientIp) && left >= ASSIST_SECOND_MIN_MS) {
     const named = ctx.customers.filter((c) => [c.display_name, c.english_name].concat(c.aliases || []).some((n) => n && Parser.canonical(text).includes(Parser.canonical(n)))).map((c) => c.id);
     const args = wantsTool && plan.tool.args && typeof plan.tool.args === 'object' ? plan.tool.args : {};
     const toolResults = {};
-    if (!wantsTool || plan.tool.name === 'query_entries') {
+    const toolCtx = { db: slot.db, customers: ctx.customers, stock: ctx.stock, now: Date.now(), lang, identity: req.identity };
+    if (wantsTool) toolResults[plan.tool.name] = Tools.runTool(plan.tool.name, args, toolCtx);
+    else {
       toolResults.query_entries = Assistant.queryEntries(slot.db, { customerIds: typeof args.customer_id === 'string' ? [args.customer_id] : named, from: /^\d{4}-\d{2}-\d{2}$/.test(args.from) ? args.from : dayKey(new Date(Date.now() - 365 * 86400000).toISOString()), to: /^\d{4}-\d{2}-\d{2}$/.test(args.to) ? args.to : null });
     }
-    if (ctx.stock && ctx.stock.enabled && (!wantsTool || plan.tool.name === 'query_stock')) toolResults.query_stock = ctx.stock.items.map((i) => ({ id: i.id, name: i.name, on_hand: i.on_hand_display, low: !!i.low, last_in: i.last_in_at ? dayKey(i.last_in_at) : null, last_out: i.last_sale_at ? dayKey(i.last_sale_at) : null }));
+    if (!wantsTool && ctx.stock && ctx.stock.enabled) toolResults.query_stock = Tools.runTool('query_stock', {}, toolCtx);
     try {
       const second = await Assistant.askProvider(text, Object.assign({}, snapshot, { tool_results: toolResults }), convo, deps(left - 200));
       plan = second.plan; calls += second.calls;
@@ -1236,6 +1277,7 @@ function createApp({
         if (await handleOpenApi(app, req, res, url)) return;
         // who is asking: a signed-in user (verified Bearer) or a guest (X-Khata); a bad Bearer is refused
         const identity = await auth.resolveIdentity(req);
+        req.identity = identity;
         if (url.pathname === '/api/session' && req.method === 'POST') return await handleSession(req, res, identity);
         // H1: JSON writes must say they are JSON (a cross-site form or text/plain post cannot)
         const hasBody = req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT';
@@ -1351,4 +1393,4 @@ if (require.main === module) {
     console.log(`storage: ${storage.name}${storage.name === 'supabase' ? ' (Mumbai)' : ''} | db ${h.ok ? 'ok' : 'DOWN'} ${h.ms} ms | auth: ${app.auth.mode()} | ai mode: ${app.aiMode}`);
   });
 }
-module.exports = { createApp, mergeDocs, freshDb, storageFromEnv, MSG, backupIdsFor, backupSecretFrom };
+module.exports = { createApp, mergeDocs, freshDb, storageFromEnv, MSG, backupIdsFor, backupSecretFrom, greetingFor };

@@ -2,7 +2,7 @@
 // Every error is mocked with page.route using the server's real shape: { error, message_hi, message_en, ... }.
 // Zero keys unless a test presents the keyed config.
 const { test, expect } = require('@playwright/test');
-const { trackErrors, openDemo, say, balance, mockSpeech, DEMO } = require('./helpers');
+const { trackErrors, gotoSetup, openDemo, say, balance, mockSpeech, DEMO } = require('./helpers');
 
 const MSG = {
   khata_required: ['Is phone ka khata nahi mila. App ko dobara kholein.', 'This phone\'s khata was not found. Please reopen the app.'],
@@ -80,7 +80,7 @@ test('415 not_json on save: refused for its content, said plainly, not queued', 
 
 test('429 too_many_new_khatas at setup is shown inline under the shop name', async ({ page }) => {
   await page.route('**/api/reset', (route) => fulfill(route, 429, 'too_many_new_khatas', { retry_after: 3600 }));
-  await page.goto('/');
+  await gotoSetup(page);
   await page.fill('#setupShop', 'Raju Store');
   await page.click('[data-setup="start"]'); await page.click('[data-setup="start"]');
   await expect(page.locator('#setupShopErr')).toContainText(MSG.too_many_new_khatas[0]);

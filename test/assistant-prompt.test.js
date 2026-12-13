@@ -39,7 +39,8 @@ test('schema: every ADR 005 action type, strict-mode shape (all properties requi
   const want = ['ledger.sale', 'ledger.payment', 'ledger.edit', 'ledger.delete', 'customer.add', 'customer.update', 'stock.in', 'stock.out',
     'stock.recount', 'stock.threshold', 'reminder.customer', 'reminder.all', 'supplier.order', 'supplier.set', 'settings.set', 'answer'];
   assert.deepStrictEqual(AP.ACTION_TYPES.slice().sort(), want.slice().sort());
-  assert.deepStrictEqual(AP.SCHEMA.required, ['say', 'ask', 'actions']);
+  // + one optional read tool per utterance (server/assistant-tools.js)
+  assert.deepStrictEqual(AP.SCHEMA.required, ['say', 'ask', 'actions', 'tool']);
   const walk = (s) => {
     if (s.anyOf) return s.anyOf.forEach(walk);
     if (s.properties) { assert.deepStrictEqual(s.required.slice().sort(), Object.keys(s.properties).sort()); assert.strictEqual(s.additionalProperties, false); Object.values(s.properties).forEach(walk); }
@@ -51,7 +52,7 @@ test('schema: every ADR 005 action type, strict-mode shape (all properties requi
 });
 
 test('few-shots: valid plans, diverse, include the Uma and the Verma "rest" sentences', () => {
-  assert.ok(AP.FEWSHOTS.length >= 10 && AP.FEWSHOTS.length <= 21);
+  assert.ok(AP.FEWSHOTS.length >= 10 && AP.FEWSHOTS.length <= 24);
   assert.ok(AP.FEWSHOTS.some((f) => f.user.includes('उमा')));
   assert.ok(AP.FEWSHOTS.some((f) => /Verma/.test(f.user) && /rest/.test(f.user)));
   const types = new Set(AP.FEWSHOTS.flatMap((f) => f.plan.actions.map((a) => a.type)));

@@ -36,7 +36,11 @@ const ACTIONS = {
   'answer': act('answer', { text: str })
 };
 const ACTION_TYPES = Object.keys(ACTIONS);
-const SCHEMA = obj({ say: str, ask: nStr, actions: { type: 'array', items: { anyOf: ACTION_TYPES.map((t) => ACTIONS[t]) } } });
+// One read tool per utterance (server/assistant-tools.js); the server answers with tool_results in the snapshot.
+const TOOL_NAMES = ['query_entries', 'query_customer', 'query_stock', 'query_totals', 'query_settings', 'app_help'];
+const TOOL_ARGS = obj({ customer: nStr, name: nStr, from: nStr, to: nStr, type: { type: ['string', 'null'], enum: ['credit', 'payment', 'cash_sale', null] }, limit: nNum, item: nStr, topic: nStr });
+const TOOL = { anyOf: [obj({ name: { type: 'string', enum: TOOL_NAMES }, args: TOOL_ARGS }), { type: 'null' }] };
+const SCHEMA = obj({ say: str, ask: nStr, actions: { type: 'array', items: { anyOf: ACTION_TYPES.map((t) => ACTIONS[t]) } }, tool: TOOL });
 
 // For providers that take OpenAI-style structured output. Fall back to {type:'json_object'} on 400/422.
 function responseFormat() { return { type: 'json_schema', json_schema: { name: 'shop_plan', strict: true, schema: SCHEMA } }; }
@@ -62,9 +66,18 @@ HOW TO READ
 - Supplier order: supplier.order with the items said. No items said -> no action, ask what to order (in the user's language), e.g. "क्या-क्या मँगवाना है?".
 - People and numbers: "naya grahak X jodo" / "add customer X" (no money) -> customer.add {name, phone}. "X ka number 98765 43210 save karo" -> customer.update {id, phone: the 10 spoken digits}. Supplier's name/number -> supplier.set. Digits as spoken (also number words: nau aath ... / nine eight ...).
 - Settings: language switch, shop name, UPI id, stock on/off -> settings.set.
+- TOOLS: when the snapshot is not enough (older dates or months, one customer's full history, totals for a date range, stock details, the shop's settings, or HOW TO USE the app), ask for ONE tool and leave actions empty: "tool": {"name", "args"} (unused args null). You will then get the same utterance again with snapshot.tool_results — answer from it, with "tool": null. Tools:
+  query_entries {customer, from, to (YYYY-MM-DD), type credit|payment|cash_sale, limit} — entries in any date range, all history;
+  query_customer {name} — balance, last payment, oldest unpaid, phone saved yes/no, entry count, 30-day statement lines;
+  query_stock {item} — on hand, last in/out, alert level, prices, stock insight lines;
+  query_totals {from, to} — udhaar given, payments, cash sales, per day;
+  query_settings {} — shop name, owner name, UPI set, language, stock on, supplier set, signed in;
+  app_help {topic} — how to do anything in the app (add/edit/delete entries, reminders, remind everyone, supplier, stock on/off, demo stock, Plus, language, UPI, sign in/out, start afresh, offline). For "kaise ..."/"how do I ..." questions ALWAYS use app_help and explain its answer simply.
+  With tool_results present, never ask for another tool.
 - Questions about anything (who owes most, a customer's balance, today's/this week's totals, when someone last paid, what is running low, how much stock is left, dates): answer with an "answer" action computed ONLY from the snapshot (use snapshot.facts first: top_dues, oldest_overdue, today / yesterday / last_7_days {credit, paid}, low_stock; stock[].on_hand, last_in_date, last_in_qty, last_out_date; add numbers carefully). The answer always names the person or item AND gives the number or date ("Verma ji: ₹1,270 baaki", "चीनी: 3 kg बची, कम है"), in the user's script. If the snapshot cannot answer, say so briefly. A question is never a ledger action.
 
 NEVER
+- Never invent a number, a date or a name in an answer. If neither the snapshot nor tool_results has it, say you do not have that information.
 - Never invent an amount or quantity. Every amount must be spoken, or a sum/difference/half of spoken amounts, or a balance read from the snapshot for "poora hisaab".
 - Refusals, promises and conditions are not actions: "500 nahi diye", "kal denge", "dega to likhna", "kya 500 diye?" -> no ledger action (say what you understood).
 - Never create an action from the examples' data; use only this shop's snapshot.
@@ -72,6 +85,7 @@ NEVER
 OUTPUT
 - "spoken": the exact words of the utterance that justify the action (copy them, same script), e.g. "300 मिले 300 उधार".
 - "say": one or two short sentences in the user's language AND script (Devanagari in -> Devanagari out; Roman Hinglish in -> Roman Hinglish; Tamil in -> Tamil), confirming what you did or answering. Use ₹ and digits for money.
+- Address the owner by name (shop.owner_name) with respect, in their language and script, when it fits — not in every sentence: Hindi/Hinglish/Marathi/Gujarati "<name> ji", English "<name>", Tamil "<name>" (or "<name> அவர்களே"), Bengali "<name>". Keep it short.
 - "ask": a short follow-up question when something needed is missing (which customer, what to order), else null.
 - Unused fields: null (or [] for lists). Return JSON only.`;
 
@@ -135,14 +149,21 @@ const FEWSHOTS = [
   { user: 'supplier Gupta Traders, number 9876501234',
     plan: { say: 'Supplier: Gupta Traders, 9876501234.', ask: null, actions: [{ type: 'supplier.set', name: 'Gupta Traders', phone: '9876501234', spoken: 'supplier Gupta Traders, number 9876501234' }] } },
   { user: "what's running low?",
-    plan: { say: 'Sugar is low: 3 kg left (alert at 5 kg).', ask: null, actions: [{ type: 'answer', text: 'Sugar is low: 3 kg left (alert at 5 kg).', spoken: "what's running low" }] } }
+    plan: { say: 'Sugar is low: 3 kg left (alert at 5 kg).', ask: null, actions: [{ type: 'answer', text: 'Sugar is low: 3 kg left (alert at 5 kg).', spoken: "what's running low" }] } },
+  { user: 'Rakesh ne pichle mahine kitna jama kiya?',
+    plan: { say: 'Dekhta hoon…', ask: null, actions: [], tool: { name: 'query_entries', args: { customer: 'Rakesh Sharma', name: null, from: '2026-11-01', to: '2026-11-30', type: 'payment', limit: null, item: null, topic: null } } } },
+  { user: 'UPI kaise badlein?',
+    plan: { say: 'Batata hoon…', ask: null, actions: [], tool: { name: 'app_help', args: { customer: null, name: null, from: null, to: null, type: null, limit: null, item: null, topic: 'UPI badlein' } } } }
 ];
+
+// every example plan has the full shape (strict schema): no tool unless the example asks for one
+for (const f of FEWSHOTS) if (!Object.prototype.hasOwnProperty.call(f.plan, 'tool')) f.plan.tool = null;
 
 // Few-shots as compact text inside the system message (one cacheable prefix).
 function fewShotText() {
   const snap = JSON.stringify(EXAMPLE_SNAPSHOT);
   return 'EXAMPLES (they use this example snapshot, not the real shop):\nEXAMPLE SNAPSHOT: ' + snap + '\n' +
-    FEWSHOTS.map((f) => 'U: ' + f.user + '\nPLAN: ' + JSON.stringify(f.plan)).join('\n');
+    FEWSHOTS.map((f) => 'U: ' + f.user + '\nPLAN: ' + JSON.stringify(Object.assign({}, f.plan, { tool: f.plan.tool || null }))).join('\n');
 }
 const SYSTEM_FULL = SYSTEM + '\n\n' + fewShotText();
 

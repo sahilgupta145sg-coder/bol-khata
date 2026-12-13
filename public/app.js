@@ -75,6 +75,16 @@
       remind_all_btn: 'सबको याद दिलाओ', remind_all_head: '{n} ग्राहकों का {due} बाकी है — एक-एक करके भेजें', remind_all_send: '📲 भेजें ➜', remind_all_skip: 'छोड़ें',
       remind_all_stop: 'बस, रोक दो', remind_all_done: 'हो गया — {n} ग्राहकों को याद दिलाया।', remind_all_none: 'किसी का कोई बाकी नहीं।',
       cash_sale_line: '{amount} का सामान — नकद', plan_sale_cash: 'सामान {total} · पूरा नकद', plan_old_due_same: 'पुराना बाकी वही {due}',
+      fab_label: 'कुछ भी पूछिए या बोलिए', fab_title: 'पूछिए', fab_more: 'और पूछिए', fab_prompt: 'बोलिए — जैसे “सबसे ज़्यादा बाकी किसका?”', close: 'बंद करें',
+      ob_skip: 'छोड़ें', ob_next: 'आगे', ob_start: 'शुरू करें', ob_example: 'उदाहरण',
+      ob1_title: 'बोलिए,', ob1_em: 'लिखिए मत', ob1_raw: 'verma ji ne paanch sau diye', ob1_paid: 'मिले', chip_name: 'नाम पहचाना', chip_amount: 'रकम समझी',
+      ob1_stat: 'टाइप करने में 30 सेकंड · बोलने में 3',
+      ob2_title: 'कुछ भी', ob2_em: 'पूछिए', ob2_q: 'सबसे ज़्यादा बाकी किसका?', ob2_a: 'Verma ji का — ₹1,270, 17 दिन से।',
+      ob3_title: 'पैसे', ob3_em: 'याद दिलाइए', ob3_msg: 'Namaste Verma ji 🙏\nKul baaki: ₹1,270\nSeedha pay karein: UPI link',
+      lang_step_title: 'अपनी भाषा चुनिए', setup_owner: 'आपका नाम?', owner_ph: 'जैसे: रमेश',
+      done_title: 'नमस्ते {name}! 🙏', done_title_noname: 'नमस्ते! 🙏', done_sub: 'आपकी दुकान तैयार है। माइक दबाइए और पहली एंट्री बोलिए।',
+      owner_line: '{name} की दुकान', greet_morning: 'शुभ प्रभात', greet_day: 'नमस्ते', greet_evening: 'शुभ संध्या',
+      greet_fact_today: 'आज अब तक {credit} उधार, {paid} जमा।', greet_fact_due: 'कुल बाकी {due}।',
       stock_demo: 'डेमो स्टॉक जोड़ें', stock_demo_confirm: 'डेमो स्टॉक जोड़ें? (खाता नहीं बदलेगा)', stock_demo_replace: 'पुराना स्टॉक बदलें?', stock_demo_done: 'डेमो स्टॉक जुड़ गया।',
       plus_benefits: ['स्टॉक की समझ', 'हर वाक्य पर AI', 'कई फ़ोन पर एक खाता', 'क्लाउड बैकअप'], plus_price: '₹49/महीना', plus_on_btn: 'Plus चालू करें (डेमो)',
       plus_demo_note: 'डेमो: कोई पैसा नहीं लिया जाएगा।', plus_on_toast: 'Plus चालू — डेमो के लिए मुफ़्त', plus_locked_say: 'यह Plus में है।',
@@ -107,8 +117,8 @@
       empty_home: 'अभी कोई हिसाब नहीं। माइक दबाइए और बोलिए: “रामू 100 उधार”',
       shop_settings: 'दुकान', shop_name: 'दुकान का नाम', upi: 'UPI ID', language: 'भाषा', save: 'सेव करें',
       engine_title: 'आवाज़', voice_line: 'आवाज़: ✅ चल रही है · {engine}', voice_off: 'आवाज़: ⚠️ इस ब्राउज़र में माइक नहीं — Chrome खोलिए',
-      setup_title: 'नमस्ते! बोल-खाता में स्वागत है', setup_lang: 'अपनी भाषा चुनिए', more_langs: 'और भाषाएँ जल्द आ रही हैं',
-      setup_shop: 'दुकान का नाम बोलिए या लिखिए', setup_start: 'मेरी दुकान शुरू करें', setup_demo: 'पहले डेमो देखें',
+      setup_title: 'अपनी दुकान शुरू करें', setup_lang: 'अपनी भाषा चुनिए', more_langs: 'और भाषाएँ जल्द आ रही हैं',
+      setup_shop: 'दुकान का नाम?', setup_start: 'मेरी दुकान शुरू करें', setup_demo: 'पहले डेमो देखें',
       setup_start_noupi: 'UPI बाद में — दुकान शुरू करें',
       setup_upi: 'UPI ID (पैसे लेने के लिए, ज़रूरी नहीं)', setup_need_name: 'दुकान का नाम बोलिए या लिखिए।', setup_speak: '🎙 बोलिए',
       setup_need_upi: 'UPI ID बोलिए या लिखिए, ताकि ग्राहक सीधे पैसे भेज सकें। नहीं है तो नीचे "UPI बाद में" दबाइए।',
@@ -180,6 +190,16 @@
       remind_all_btn: 'Remind everyone', remind_all_head: '{n} customers owe {due} — send one by one', remind_all_send: '📲 Send ➜', remind_all_skip: 'Skip',
       remind_all_stop: 'Stop here', remind_all_done: 'Done — reminded {n} customers.', remind_all_none: 'Nobody owes anything.',
       cash_sale_line: '{amount} goods — paid cash', plan_sale_cash: 'Goods {total} · paid fully in cash', plan_old_due_same: 'old balance stays {due}',
+      fab_label: 'Ask or say anything', fab_title: 'Ask', fab_more: 'Ask more', fab_prompt: 'Speak — e.g. “Who owes me the most?”', close: 'Close',
+      ob_skip: 'Skip', ob_next: 'Next', ob_start: 'Get started', ob_example: 'Example',
+      ob1_title: 'Speak,', ob1_em: 'don’t type', ob1_raw: 'verma ji paid five hundred', ob1_paid: 'received', chip_name: 'name found', chip_amount: 'amount understood',
+      ob1_stat: 'Typing: 30 seconds · Speaking: 3',
+      ob2_title: 'Ask', ob2_em: 'anything', ob2_q: 'Who owes me the most?', ob2_a: 'Verma ji — ₹1,270, for 17 days.',
+      ob3_title: 'Get paid', ob3_em: 'with reminders', ob3_msg: 'Hello Verma ji 🙏\nBalance due: ₹1,270\nTap to pay: UPI link',
+      lang_step_title: 'Choose your language', setup_owner: 'Your name?', owner_ph: 'e.g. Ramesh',
+      done_title: 'Welcome, {name}! 🙏', done_title_noname: 'Welcome! 🙏', done_sub: 'Your shop is ready. Hold the mic and say your first entry.',
+      owner_line: '{name}’s shop', greet_morning: 'Good morning', greet_day: 'Hello', greet_evening: 'Good evening',
+      greet_fact_today: 'Today so far: {credit} credit, {paid} received.', greet_fact_due: 'Total due {due}.',
       stock_demo: 'Add demo stock', stock_demo_confirm: 'Add demo stock? (the khata does not change)', stock_demo_replace: 'Replace the current stock?', stock_demo_done: 'Demo stock added.',
       plus_benefits: ['Stock insights', 'AI on every sentence', 'One khata on many phones', 'Cloud backup'], plus_price: '₹49/month', plus_on_btn: 'Turn on Plus (demo)',
       plus_demo_note: 'Demo: no money will be taken.', plus_on_toast: 'Plus on — free for the demo', plus_locked_say: 'This is part of Plus.',
@@ -211,8 +231,8 @@
       empty_home: 'No entries yet. Hold the mic and say: “Ramu 100 credit”',
       shop_settings: 'Shop', shop_name: 'Shop name', upi: 'UPI ID', language: 'Language', save: 'Save',
       engine_title: 'Voice', voice_line: 'Voice: ✅ working · {engine}', voice_off: 'Voice: ⚠️ no mic in this browser — open Chrome',
-      setup_title: 'Welcome to Bol-Khata', setup_lang: 'Choose your language', more_langs: 'More languages coming soon',
-      setup_shop: 'Say or type your shop name', setup_start: 'Start my shop', setup_demo: 'See the demo first', setup_start_noupi: 'Add UPI later — start my shop',
+      setup_title: 'Set up your shop', setup_lang: 'Choose your language', more_langs: 'More languages coming soon',
+      setup_shop: 'Shop name?', setup_start: 'Start my shop', setup_demo: 'See the demo first', setup_start_noupi: 'Add UPI later — start my shop',
       setup_upi: 'UPI ID (to receive payments, optional)', setup_need_name: 'Please say or type your shop name.', setup_speak: '🎙 Speak',
       setup_need_upi: 'Say or type your UPI ID, so customers can pay you directly. No UPI ID? Tap "Add UPI later" below.',
       setup_bad_upi: 'This UPI ID looks wrong — e.g. sharma@okaxis. You can also say: "sharma at the rate okaxis".',
@@ -296,10 +316,10 @@
   const LANGS = [
     { code: 'hi', label: 'हिन्दी', sub: 'Hindi / Hinglish', bcp: 'hi-IN', hello: 'नमस्ते, हिंदी चुनी गई' },
     { code: 'en', label: 'English', sub: 'English (India)', bcp: 'en-IN', hello: 'English selected' },
-    { code: 'mr', label: 'मराठी', sub: 'Marathi', bcp: 'mr-IN', hello: 'Marathi', needsKey: true },
-    { code: 'ta', label: 'தமிழ்', sub: 'Tamil', bcp: 'ta-IN', hello: 'Tamil', needsKey: true },
-    { code: 'bn', label: 'বাংলা', sub: 'Bengali', bcp: 'bn-IN', hello: 'Bangla', needsKey: true },
-    { code: 'gu', label: 'ગુજરાતી', sub: 'Gujarati', bcp: 'gu-IN', hello: 'Gujarati', needsKey: true }
+    { code: 'mr', label: 'मराठी', sub: 'Marathi', bcp: 'mr-IN', hello: 'नमस्कार, मराठी निवडली', needsKey: true },
+    { code: 'ta', label: 'தமிழ்', sub: 'Tamil', bcp: 'ta-IN', hello: 'வணக்கம், தமிழ் தேர்ந்தெடுக்கப்பட்டது', needsKey: true },
+    { code: 'bn', label: 'বাংলা', sub: 'Bengali', bcp: 'bn-IN', hello: 'নমস্কার, বাংলা বেছে নেওয়া হলো', needsKey: true },
+    { code: 'gu', label: 'ગુજરાતી', sub: 'Gujarati', bcp: 'gu-IN', hello: 'નમસ્તે, ગુજરાતી પસંદ કરી', needsKey: true }
   ];
 
   // ---------------------------------------------------------------------------
@@ -1878,12 +1898,15 @@
     if (!app.state) return;
     // before setup is finished the khata may still hold the demo shop: do not show its name behind the sheet
     $('#shopName').textContent = localStorage.getItem('bk_setup_done') ? app.state.shop.name : '';
+    const ol = $('#ownerLine');
+    if (ol) ol.textContent = localStorage.getItem('bk_setup_done') && app.state.shop.owner_name && !app.state.shop.demo ? t('owner_line', { name: honor(app.state.shop.owner_name) }) : '';
     document.documentElement.lang = uiLang();
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === app.tab));
     renderEngineChip();
     renderLangButton();
     renderStockTab();
+    renderFab();
     if (app.tab === 'home') renderHome();
     else if (app.tab === 'customers') app.detailId ? renderDetail(app.detailId) : renderCustomers();
     else if (app.tab === 'stock') {
@@ -2313,22 +2336,140 @@
   // ---------------------------------------------------------------------------
   // First run: choose language, name the shop (30 seconds, no forms)
   // ---------------------------------------------------------------------------
-  function maybeSetup(skipFirst) {
-    if (localStorage.getItem('bk_setup_done')) { sendConsent(); return; }
-    if (!skipFirst && Auth && authCfg() && authCfg().google && !signedIn() && !localStorage.getItem('bk_consent')) return showFirstScreen(() => maybeSetup(true));
+  // ---------------------------------------------------------------------------
+  // Onboarding (fresh phone): 3 welcome slides → language → (sign-in when offered) → your name + shop
+  // → a "ready" card. Returning phone: a short greeting splash that never blocks a tap.
+  // ---------------------------------------------------------------------------
+  // the owner's name said with respect in each language ("Ramesh ji"; English: plain name)
+  function honor(name) {
+    name = String(name || '').trim();
+    if (!name) return '';
+    const l = uiLang();
+    if ((l === 'hi' || l === 'mr') && !/(\bji|जी)$/i.test(name)) return name + ' जी';
+    return name;
+  }
+  function showWelcomeSlides(done) {
     const ov = $('#overlay');
+    let i = 0;
+    const slides = [
+      `<div class="ob-hero"><h1>${t('ob1_title')}<br><em>${t('ob1_em')}</em></h1>
+        <div class="ob-demo"><div class="ob-ex">${t('ob_example')}</div>
+          <div class="ob-raw">🎙 “${esc(t('ob1_raw'))}”</div>
+          <div class="ob-chips"><span class="chip-s">✓ ${t('chip_name')}</span><span class="chip-s">✓ ${t('chip_amount')}</span></div>
+          <div class="ob-card"><b>Verma ji</b><span class="clear">₹500 ${t('ob1_paid')} ✓</span></div></div>
+        <div class="ob-stat">${t('ob1_stat')}</div></div>`,
+      `<div class="ob-hero"><h1>${t('ob2_title')}<br><em>${t('ob2_em')}</em></h1>
+        <div class="ob-demo"><div class="ob-ex">${t('ob_example')}</div><div class="ob-raw">🎙 “${esc(t('ob2_q'))}”</div>
+          <div class="ob-bubble">${esc(t('ob2_a'))}</div></div></div>`,
+      `<div class="ob-hero"><h1>${t('ob3_title')}<br><em>${t('ob3_em')}</em></h1>
+        <div class="ob-demo"><div class="ob-ex">${t('ob_example')}</div><div class="wa-bubble ob-wa">${esc(t('ob3_msg')).replace(/\n/g, '<br>')}</div>
+          <div class="btn wa-btn ob-wa-btn">${t('wa_send')}</div></div></div>`
+    ];
+    const draw = () => {
+      ov.innerHTML = `<div class="sheet onboard"><div class="ob-track" style="transform:translateX(${-i * 100}%)">${slides.map((h, k) => `<section class="ob-slide${k === i ? ' on' : ''}" aria-hidden="${k !== i}">${h}</section>`).join('')}</div>
+        <div class="ob-dots">${slides.map((_, k) => `<button class="ob-dot${k === i ? ' on' : ''}" data-ob="go" data-i="${k}" aria-label="${k + 1}"></button>`).join('')}</div>
+        <div class="ob-foot"><button class="btn link ob-skip" data-ob="skip">${t('ob_skip')}</button>
+          <button class="btn yes pill" data-ob="next">${i === slides.length - 1 ? t('ob_start') : t('ob_next') + ' →'}</button></div></div>`;
+    };
+    const finish = () => { try { localStorage.setItem('bk_ob', '1'); } catch (e) { /* ignore */ } ov.onclick = null; done(); };
+    draw();
+    ov.classList.remove('hidden');
+    ov.onclick = (e) => {
+      const b = e.target.closest('[data-ob]');
+      if (!b) return;
+      if (b.dataset.ob === 'skip') return finish();
+      if (b.dataset.ob === 'go') { i = +b.dataset.i; return draw(); }
+      if (i >= slides.length - 1) return finish();
+      i++; draw();
+    };
+    // swipe left / right
+    let x0 = null;
+    ov.onpointerdown = (e) => { x0 = e.clientX; };
+    ov.onpointerup = (e) => {
+      if (x0 == null || !$('.onboard')) return;
+      const dx = e.clientX - x0; x0 = null;
+      if (Math.abs(dx) < 50) return;
+      i = Math.max(0, Math.min(slides.length - 1, i + (dx < 0 ? 1 : -1))); draw();
+    };
+  }
+  function showLangStep(done) {
+    const ov = $('#overlay');
+    ov.onpointerdown = ov.onpointerup = null;
+    ov.innerHTML = `<div class="sheet setup lang-step"><div class="setup-body"><h2>${t('lang_step_title')}</h2>
+      <div class="langs big">${usableLangs().map((l) => `<button class="lang ${l.code === uiLang() ? 'on' : ''}" data-lang="${l.code}">${l.label}<small>${l.sub}</small></button>`).join('')}</div>
+      ${moreLangsHtml()}</div></div>`;
+    ov.classList.remove('hidden');
+    ov.onclick = (e) => {
+      const l = e.target.closest('[data-lang]');
+      if (!l) return;
+      app.state.shop.language = l.dataset.lang;
+      $('#view').innerHTML = ''; render();                    // the screen behind and the header chip follow
+      speak((LANGS.find((x) => x.code === l.dataset.lang) || {}).hello);
+      ov.onclick = null;
+      done();
+    };
+  }
+  // after setup: a big friendly "ready" card on the home screen (never blocks the app)
+  function showReady(owner) {
+    const who = honor(owner);
+    const title = who ? t('done_title', { name: who }) : t('done_title_noname');
+    renderStage(`<div class="card ready"><div class="ready-title">${esc(title)}</div><div class="msg">${esc(t('done_sub'))}</div></div>`);
+    speak(title + ' ' + t('done_sub'));
+  }
+  // Returning phone: "शुभ प्रभात, Ramesh जी" + one fact (GET /api/greeting, else from today's numbers).
+  // Shown ~1.8 s, never catches a tap (pointer-events: none), any tap hides it; spoken once a day.
+  function greetWord() {
+    const h = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }));
+    return t(h < 12 ? 'greet_morning' : h < 17 ? 'greet_day' : 'greet_evening');
+  }
+  async function showGreeting() {
+    if (!app.state || !localStorage.getItem('bk_setup_done')) return;
+    const owner = app.state.shop.owner_name;
+    let hello = greetWord() + (owner ? ', ' + honor(owner) : ''), fact = '';
+    try {
+      // the server says "शुभ प्रभात Ramesh जी! …fact…" (name and greeting included)
+      const res = await Promise.race([api('/api/greeting?lang=' + encodeURIComponent(app.state.shop.language || 'hi')), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 1200))]);
+      const text = (res && (res.text || (uiLang() === 'en' ? res.en : res.hi))) || '';
+      const cut = text.indexOf('! ');
+      if (cut > 0 && cut < 60) { hello = text.slice(0, cut); fact = text.slice(cut + 2); } else fact = text;
+    } catch (e) { fact = ''; }
+    if (!fact) {
+      const st = app.state;
+      fact = st.today && (st.today.credit || st.today.payment) ? t('greet_fact_today', { credit: rupees(st.today.credit), paid: rupees(st.today.payment) }) : t('greet_fact_due', { due: rupees(st.total_due) });
+    }
+    let el = $('#splash');
+    if (!el) { el = document.createElement('div'); el.id = 'splash'; document.body.appendChild(el); }
+    el.className = 'splash';
+    el.innerHTML = `<div class="splash-in"><div class="splash-hello">${esc(hello)} 🙏</div><div class="splash-fact">${esc(fact)}</div></div>`;
+    const hide = () => { el.classList.add('out'); setTimeout(() => el.remove(), 400); document.removeEventListener('pointerdown', hide, true); };
+    document.addEventListener('pointerdown', hide, true);
+    setTimeout(hide, 1900);
+    const day = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+    if (localStorage.getItem('bk_greet_day') !== day) { try { localStorage.setItem('bk_greet_day', day); } catch (e) { /* ignore */ } speak(hello + '. ' + fact); }
+  }
+
+  function maybeSetup(step) {
+    if (localStorage.getItem('bk_setup_done')) { sendConsent(); return; }
+    // slides and language once per phone (back from Google sign-in starts at the name step)
+    if (!step) step = localStorage.getItem('bk_ob') ? 'first' : 'slides';
+    if (step === 'slides') return showWelcomeSlides(() => maybeSetup('lang'));
+    if (step === 'lang') return showLangStep(() => maybeSetup('first'));
+    if (step === 'first' && Auth && authCfg() && authCfg().google && !signedIn() && !localStorage.getItem('bk_consent')) return showFirstScreen(() => maybeSetup('setup'));
+    const ov = $('#overlay');
+    ov.onpointerdown = ov.onpointerup = null;
+    let owner = app.state.shop.demo ? '' : (app.state.shop.owner_name || '');
     let lang = app.state.shop.language || 'hi';
     if (!usableLangs().some((l) => l.code === lang)) lang = 'hi';
     let shopName = app.state.shop.demo ? '' : app.state.shop.name, upi = app.state.shop.demo ? '' : (app.state.shop.upi_id || '');
     // errors stay under their field until that field changes (a 2.6 s toast was gone before a slow reader finished)
     let errName = '', errUpi = '', upiAsked = false;
-    const keep = () => { const a = $('#setupShop'), b = $('#setupUpi'); if (a) shopName = a.value; if (b) upi = b.value; };
+    const keep = () => { const a = $('#setupShop'), b = $('#setupUpi'), o = $('#setupOwner'); if (a) shopName = a.value; if (b) upi = b.value; if (o) owner = o.value; };
     const errHtml = (idName, msg, info) => `<div class="field-error${info ? ' info' : ''}" id="${idName}" role="alert" ${msg ? '' : 'hidden'}>${esc(msg)}</div>`;
     const draw = () => {
-      ov.innerHTML = `<div class="sheet setup"><div class="setup-body"><h2>${t('setup_title')}</h2><div class="note">${t('setup_lang')}</div>
-        <div class="langs">${usableLangs().map((l) => `<button class="lang ${l.code === lang ? 'on' : ''}" data-lang="${l.code}">${l.label}<small>${l.sub}</small></button>`).join('')}</div>
-        ${moreLangsHtml()}
+      ov.innerHTML = `<div class="sheet setup"><div class="setup-body"><h2>${t('setup_title')}</h2>
         <div class="form" style="box-shadow:none;background:none;padding:0">
+          <label for="setupOwner">${t('setup_owner')}</label>
+          <div class="typebox" style="margin:0"><input id="setupOwner" value="${esc(owner)}" placeholder="${t('owner_ph')}" autocomplete="name"><button class="btn small primary" data-setup="speak-owner" type="button">${t('setup_speak')}</button></div>
           <label for="setupShop">${t('setup_shop')}</label>
           <div class="typebox" style="margin:0"><input id="setupShop" class="${errName ? 'bad' : ''}" value="${esc(shopName)}" placeholder="${uiLang() === 'en' ? 'e.g. Sharma General Store' : 'जैसे: शर्मा जनरल स्टोर'}" autocomplete="off"><button class="btn small primary" data-setup="speak" type="button">${t('setup_speak')}</button></div>
           ${errHtml('setupShopErr', errName)}
@@ -2356,25 +2497,13 @@
     draw();
     ov.classList.remove('hidden');
     ov.onclick = async (e) => {
-      const l = e.target.closest('[data-lang]');
-      if (l && !l.disabled) {
-        keep();
-        lang = l.dataset.lang;
-        app.state.shop.language = lang;
-        if (errName) errName = t('setup_need_name');
-        if (errUpi) errUpi = upiAsked ? t('setup_need_upi') : t('setup_bad_upi');
-        draw();
-        $('#view').innerHTML = ''; render();       // the screen behind (and the header chip) follow the choice
-        speak((LANGS.find((x) => x.code === lang) || {}).hello);
-        return;
-      }
       const s = e.target.closest('[data-setup]');
       if (!s) return;
       keep();
-      if (s.dataset.setup === 'speak' || s.dataset.setup === 'speak-upi') {
-        // say the shop name or the UPI ID: tap, speak, it stops on a pause
+      if (s.dataset.setup === 'speak' || s.dataset.setup === 'speak-upi' || s.dataset.setup === 'speak-owner') {
+        // say your name, the shop name or the UPI ID: tap, speak, it stops on a pause
         const isUpiField = s.dataset.setup === 'speak-upi';
-        const field = isUpiField ? '#setupUpi' : '#setupShop';
+        const field = isUpiField ? '#setupUpi' : s.dataset.setup === 'speak-owner' ? '#setupOwner' : '#setupShop';
         s.disabled = true; s.textContent = '…';
         try {
           const sess = await startListening((p) => { const a = $(field); if (a) a.value = isUpiField ? P.normalizeUpi(p) : p; }, { auto: true });
@@ -2382,7 +2511,7 @@
           const { transcript } = await sess.stop();
           if (transcript) {
             const v = isUpiField ? P.normalizeUpi(transcript) : transcript.replace(/[।.]+$/, '').trim();
-            if (isUpiField) upi = v; else shopName = v;
+            if (isUpiField) upi = v; else if (field === '#setupOwner') owner = v; else shopName = v;
             const a = $(field); if (a) { a.value = v; a.dispatchEvent(new Event('input')); }
             if (isUpiField && !P.isUpi(v)) { upiAsked = false; return showErr('upi', t('setup_bad_upi')); }
           }
@@ -2402,6 +2531,9 @@
         try { setState(await post('/api/shop', { language: lang })); }
         catch (err) { return showErr('name', errMsg(err)); }
       }
+      // the owner's name (optional): used to greet them, said with respect ("Ramesh ji")
+      const who = owner.trim().slice(0, 40);
+      if (who) { try { setState(await post('/api/shop', { owner_name: who })); } catch (err) { /* not fatal */ } }
       localStorage.setItem('bk_setup_done', '1');
       // starting = agreeing to the notice shown on this sheet (guest path without sign-in)
       if (!localStorage.getItem('bk_consent')) recordConsent(s.dataset.setup === 'start' ? 'tap_guest' : 'tap_demo');
@@ -2409,7 +2541,7 @@
       ov.classList.add('hidden'); ov.innerHTML = ''; ov.onclick = null;
       $('#view').innerHTML = '';
       render();
-      if (s.dataset.setup === 'start') speak(t('setup_done', { name }));
+      if (s.dataset.setup === 'start') showReady(who);
     };
   }
 
@@ -2471,6 +2603,7 @@
       app.state = cached; app.offline = true;
       render();
     }
+    if (localStorage.getItem('bk_setup_done')) showGreeting();
     maybeSetup();
     flushQueue();
     loadStock();
@@ -2619,6 +2752,112 @@
       loadStock();
     } catch (e) { sayAndShowError(errMsg(e)); }
   }
+
+  // ---------------------------------------------------------------------------
+  // Ask from anywhere: a floating 🎙 on every tab except Bolo (which has the big mic). The answer opens in a
+  // bottom sheet with the assistant's own words (say), spoken as is; "और पूछिए" keeps the conversation.
+  // Without AI (or offline) the sentence goes to the Bolo screen and the rules handle it there.
+  // ---------------------------------------------------------------------------
+  function renderFab() {
+    const f = $('#fab');
+    if (!f) return;
+    const show = !!(app.state && localStorage.getItem('bk_setup_done') && app.tab !== 'home');
+    f.classList.toggle('hidden', !show);
+    f.setAttribute('aria-label', t('fab_label'));
+    if (!show) closeSheet();
+  }
+  function sheetHtml(inner) {
+    return `<div class="as-card"><div class="as-head"><b>🎙 ${t('fab_title')}</b><button class="as-x" data-as="close" aria-label="${t('close')}">✕</button></div>
+      <div class="as-body">${inner}</div>
+      <form class="typebox as-type" id="asForm"><input id="asInput" autocomplete="off" placeholder="${t('type_placeholder')}"><button class="btn primary small" type="submit">${t('send')}</button></form>
+      <div class="actions"><button class="btn yes pill" data-as="more">🎙 ${t('fab_more')}</button></div></div>`;
+  }
+  function openSheet(inner) {
+    const el = $('#assistSheet');
+    el.innerHTML = sheetHtml(inner);
+    el.classList.remove('hidden');
+    $('#asForm').onsubmit = (e) => { e.preventDefault(); const v = $('#asInput').value.trim(); $('#asInput').value = ''; if (v) askFromAnywhere(v); };
+  }
+  function closeSheet() { const el = $('#assistSheet'); if (el) { el.classList.add('hidden'); el.innerHTML = ''; } if (app.ctx && app.ctx.sheet) app.ctx = null; }
+  async function askFromAnywhere(text) {
+    if (!text) return;
+    if (!useAssistant()) {
+      // no AI right now: the rules on the Bolo screen understand it (same as saying it there)
+      closeSheet(); app.tab = 'home'; app.detailId = null; $('#view').innerHTML = ''; render();
+      return handleUtterance(text, null);
+    }
+    openSheet(`<div class="heard">🎙 “${esc(text)}”</div><div class="msg">${t('thinking')}</div>`);
+    // a follow-up keeps the same conversation; a pending plan in the sheet can be answered by voice too
+    const plan = await askAssistant(text);
+    if (!plan) { closeSheet(); app.tab = 'home'; $('#view').innerHTML = ''; render(); return handleUtterance(text, null); }
+    return showSheetPlan(plan, text);
+  }
+  async function showSheetPlan(plan, text) {
+    app.conv = plan.conversation_id || app.conv || null;
+    if (plan.state) { setState(plan.state); render(); }
+    const acts = (plan.actions || []).map((a, i) => Object.assign({ _i: i }, a));
+    const rows = acts.filter((a) => a.type !== 'answer');
+    const answers = acts.filter((a) => a.type === 'answer' && a.text && a.text !== plan.say);
+    const pending = rows.filter((a) => a.status === 'confirm');
+    app.ctx = pending.length ? { type: 'plan', plan, rows, dropped: new Set(), sheet: true } : plan.ask ? { type: 'ask', plan, sheet: true } : null;
+    app.lastPlan = plan;
+    const say = plan.ask || plan.say || (answers[0] && answers[0].text) || '';
+    openSheet(`<div class="heard">🎙 “${esc(text)}”</div>
+      ${plan.say ? `<div class="msg as-say">${esc(plan.say)}</div>` : ''}
+      ${plan.ask ? `<div class="alert ask">❓ ${esc(plan.ask)}</div>` : ''}
+      ${answers.map((a) => `<div class="msg">${esc(a.text)}</div>`).join('')}
+      ${rows.length ? `<div class="plan-rows">${rows.map((a) => `<div class="plan-row ${isDone(a) ? 'done' : 'pending'}"><div class="plan-icon">${ACT_ICON[a.type] || '•'}</div><div class="plan-main">${actionText(a)}</div>${isDone(a) ? `<div class="plan-ok">✓ ${t('plan_saved')}</div>` : ''}${actionLink(a) ? `<div class="plan-link">${actionLink(a)}</div>` : ''}</div>`).join('')}</div>` : ''}
+      ${pending.length ? `<div class="actions two"><button class="btn yes" data-as="confirm">${t('right')}</button><button class="btn no" data-as="cancel">${t('wrong')}</button></div>` : ''}`);
+    await speak(say);                                  // the assistant's own words, as they came
+    if (plan.ask) sheetListen();
+  }
+  // tap = talk until a pause; hold = talk until release (the same mic code as the big button)
+  let sheetSession = null;
+  async function sheetListen(holdStart) {
+    if (!canListen() || sheetSession) { const i = $('#asInput'); if (i) i.focus(); return; }
+    const f = $('#fab'); if (f) f.classList.add('listening');
+    try {
+      sheetSession = await startListening((p) => { const i = $('#asInput'); if (i) i.placeholder = p || t('listening'); }, { auto: !holdStart });
+      if (!holdStart) await Promise.race([sheetSession.ended || new Promise((r) => setTimeout(r, 6000)), new Promise((r) => setTimeout(r, 9000))]);
+      else { const s0 = sheetSession; await new Promise((r) => { s0._release = () => { s0._release = null; r(); }; setTimeout(r, 15000); }); }
+      const s = sheetSession; sheetSession = null;
+      const { transcript } = await s.stop();
+      if (f) f.classList.remove('listening');
+      if (transcript) askFromAnywhere(transcript);
+    } catch (e) { sheetSession = null; if (f) f.classList.remove('listening'); }
+  }
+  (function bindFab() {
+    const f = $('#fab');
+    if (!f) return;
+    let downAt = 0;
+    f.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); stopSpeaking(); downAt = Date.now();
+      if (!$('#assistSheet').innerHTML) openSheet(`<div class="msg">${t('fab_prompt')}</div>`);
+      sheetListen(true);
+    });
+    f.addEventListener('pointerup', () => {
+      // a quick tap keeps listening until a pause; a hold ends on release
+      const s = sheetSession;
+      if (!s || !s._release) return;
+      if (Date.now() - downAt >= 400) return s._release();
+      // quick tap: keep listening until the speaker pauses (or nobody speaks for 8 s)
+      const iv = setInterval(() => {
+        const heard = s.heard ? s.heard() : 0;
+        if (!s._release) return clearInterval(iv);
+        if ((heard && Date.now() - heard > 1400) || (!heard && Date.now() - downAt > 8000)) { clearInterval(iv); s._release(); }
+      }, 200);
+    });
+    f.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-as]');
+      if (!b) return;
+      const a = b.dataset.as;
+      if (a === 'close') return closeSheet();
+      if (a === 'more') { stopSpeaking(); return sheetListen(false); }
+      if (a === 'confirm' && app.ctx && app.ctx.type === 'plan') { const ctx = app.ctx; return confirmPlan(ctx).then(() => { const body = $('#assistSheet .as-body'); if (body) body.insertAdjacentHTML('beforeend', `<div class="plan-ok">✓ ${t('saved')}</div>`); }); }
+      if (a === 'cancel') { app.ctx = null; return closeSheet(); }
+    });
+  })();
 
   // ---------------------------------------------------------------------------
   // Stock (ADR 003): optional, its own document on the server; it never writes the ledger.
@@ -2884,7 +3123,6 @@
     const ov = $('#overlay');
     const draw = () => {
       ov.innerHTML = `<div class="sheet setup"><div class="setup-body"><h2>${t('setup_title')}</h2>
-        <div class="langs">${usableLangs().map((l) => `<button class="lang ${l.code === uiLang() ? 'on' : ''}" data-flang="${l.code}">${l.label}<small>${l.sub}</small></button>`).join('')}</div>
         <div class="consent"><b>${t('consent_title')}</b><p>${t('consent_text')}</p></div></div>
         <div class="setup-foot"><button class="btn yes wide" data-auth="google">${t('btn_google')}</button>
           <button class="btn ghost wide guest-btn" data-auth="guest">${t('btn_guest')}</button></div></div>`;
@@ -2930,5 +3168,5 @@
   }
 
   // for tests / debugging in the console
-  window.BolKhata = { app, handleUtterance, spoken: spokenLog, setState, parse: (text) => P.parse(text, { customers: customers() }) };
+  window.BolKhata = { app, askFromAnywhere, handleUtterance, spoken: spokenLog, setState, parse: (text) => P.parse(text, { customers: customers() }) };
 })();

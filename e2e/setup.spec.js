@@ -1,6 +1,6 @@
 // Onboarding: shop name is required, UPI is validated, UPI can be skipped, demo works.
 const { test, expect } = require('@playwright/test');
-const { trackErrors, state, mockSpeech } = require('./helpers');
+const { trackErrors, state, mockSpeech, gotoSetup } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/tts', (r) => r.fulfill({ status: 501, body: '{}' }));
@@ -8,14 +8,14 @@ test.beforeEach(async ({ page }) => {
 
 test('shop name is required before starting', async ({ page }) => {
   const t = trackErrors(page);
-  await page.goto('/');
+  await gotoSetup(page);
   await page.click('[data-setup="start"]');
   await expect(page.locator('#setupShop')).toBeVisible();
   t.expectNoErrors();
 });
 
 test('an invalid UPI ID is rejected, a valid one is saved', async ({ page }) => {
-  await page.goto('/');
+  await gotoSetup(page);
   await page.fill('#setupShop', 'Sharma General Store');
   await page.fill('#setupUpi', 'sharma');
   await page.click('[data-setup="start"]');
@@ -30,7 +30,7 @@ test('an invalid UPI ID is rejected, a valid one is saved', async ({ page }) => 
 });
 
 test('UPI can be skipped with a second tap', async ({ page }) => {
-  await page.goto('/');
+  await gotoSetup(page);
   await page.fill('#setupShop', 'Raju Store');
   await page.click('[data-setup="start"]');       // asks for UPI
   await expect(page.locator('#setupShop')).toBeVisible();
@@ -43,7 +43,7 @@ test('UPI can be skipped with a second tap', async ({ page }) => {
 
 test('UPI ID can be spoken during setup', async ({ page }) => {
   await mockSpeech(page, ['sharma store at the rate okaxis']);
-  await page.goto('/');
+  await gotoSetup(page);
   await page.fill('#setupShop', 'Sharma General Store');
   await page.click('[data-setup="speak-upi"]');
   await expect(page.locator('#setupUpi')).not.toHaveValue('', { timeout: 15_000 });
@@ -51,7 +51,7 @@ test('UPI ID can be spoken during setup', async ({ page }) => {
 });
 
 test('demo shop loads 8 customers', async ({ page }) => {
-  await page.goto('/');
+  await gotoSetup(page);
   await page.click('[data-setup="demo"]');
   await expect(page.locator('#setupShop')).toBeHidden();
   expect((await state(page)).customers).toHaveLength(8);

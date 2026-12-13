@@ -183,7 +183,7 @@ function buildSnapshot(input, maxBytes = 6000) {
   const todays = live.filter((e) => dayKey(e.created_at) === today);
   const shop = input.shop || {};
   const snap = {
-    shop: { name: str(shop.name, 60), upi: shop.upi_id ? true : false, language: shop.language || 'hi', today_ist: today },
+    shop: { name: str(shop.name, 60), owner_name: str(shop.owner_name, 40) || null, upi: shop.upi_id ? true : false, language: shop.language || 'hi', today_ist: today },
     customers, entries_last_30d: entries,
     totals: { today_credit: sum(todays, 'credit'), today_paid: sum(todays, 'payment'), total_due: (input.customers || []).reduce((a, c) => a + Math.max(0, c.balance), 0) }
   };
